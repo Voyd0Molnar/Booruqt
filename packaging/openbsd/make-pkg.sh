@@ -44,10 +44,20 @@ installed() {
 qtbase=$(installed qt6-qtbase)
 multimedia=$(installed qt6-qtmultimedia)
 
+# pkg_create refuses a COMMENT longer than 60 characters.
+comment="Qt6 booru gallery client with a tag-indexed library"
+if [ "${#comment}" -gt 60 ]; then
+    echo "COMMENT is ${#comment} characters, pkg_create allows 60" >&2
+    exit 1
+fi
+
 plist=$(mktemp)
 desc=$(mktemp)
 
-echo "Browse, search and download booru image boards. Downloads go into a local library that is searchable by tag." > "$desc"
+cat > "$desc" <<EOF
+Browse, search and download booru image boards. Downloads go into a
+local library that is searchable by tag.
+EOF
 
 # The shared libraries the binary links against, as objdump -p (base
 # system) lists them.
@@ -83,7 +93,7 @@ pkg_create \
     -A "$(arch -s)" \
     -B "$stage" \
     -p "$prefix" \
-    -D COMMENT="Native Qt6 booru gallery client with a local, tag-indexed library" \
+    -D COMMENT="$comment" \
     -D FULLPKGPATH=graphics/blairqt \
     -D HOMEPAGE=https://gitlab.com/re-v0/blairqt \
     -d "$desc" \
