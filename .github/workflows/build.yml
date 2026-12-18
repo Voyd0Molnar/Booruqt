@@ -495,3 +495,52 @@ jobs:
           name: freebsd-${{ matrix.release }}
           path: blairqt-*-freebsd*-amd64.pkg
           if-no-files-found: error
+
+  openbsd:
+    name: OpenBSD ${{ matrix.release }}
+    runs-on: ubuntu-latest
+    # The two releases OpenBSD supports. A package carries the versions of
+    # the libraries it was built against, which change between releases.
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ['7.9', '8.0']
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.REF }}
+
+      - name: Build, test, package in an OpenBSD VM
+        uses: vmactions/openbsd-vm@v1
+        with:
+          release: ${{ matrix.release }}
+          sync: rsync
+          copyback: true
+          prepare: |
+            pkg_add -I cmake ninja qt6-qtbase qt6-qtmultimedia qt6-qttools python%3
+          run: |
+            set -e
+            version=$(sed -n 's/^project(blairqt VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+            pkgname="blairqt-${version}-openbsd$(uname -r | tr -d .)"
+            cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local
+            cmake --build build
+            QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
+            DESTDIR="$PWD/stage" cmake --install build
+            sh packaging/openbsd/make-pkg.sh "$version" "$PWD/stage" "$PWD/pkgout"
+            # Install and remove it the way a user does: a missing
+            # dependency or library fails here, and pkg_delete must leave
+            # nothing of share/blairqt behind.
+            pkg_add -D unsigned "pkgout/${pkgname}.tgz"
+            test -x /usr/local/bin/blairqt
+            test -f /usr/local/share/blairqt/translations/blairqt_en.qm
+            test -f /usr/local/share/blairqt/plugin_runner.py
+            if ldd /usr/local/bin/blairqt 2>&1 | grep -i "not found"; then exit 1; fi
+            pkg_delete blairqt
+            test ! -e /usr/local/share/blairqt
+            mv "pkgout/${pkgname}.tgz" .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: openbsd-${{ matrix.release }}
+          path: blairqt-*-openbsd*.tgz
+          if-no-files-found: error

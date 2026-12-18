@@ -39,6 +39,7 @@ sudo apt install ./blairqt_<version>-debian13_amd64.deb     # Debian 13
 sudo apt install ./blairqt_<version>-ubuntu26.04_amd64.deb  # Ubuntu 26.04 (or -ubuntu24.04)
 sudo dnf install ./blairqt-<version>-1.fc44.x86_64.rpm      # Fedora 44 (or .fc43)
 sudo pkg add blairqt-<version>-freebsd15-amd64.pkg          # FreeBSD 15 (or -freebsd14)
+doas pkg_add -D unsigned ./blairqt-<version>-openbsd80.tgz  # OpenBSD 8.0 (or -openbsd79)
 flatpak install --user ./blairqt-<version>-x86_64.flatpak   # any Linux with Flatpak
 ```
 
@@ -51,6 +52,9 @@ curl -LO https://raw.githubusercontent.com/Voyd0Molnar/Booruqt/main/packaging/re
 sudo pacman-key --add re-v0-packages.asc
 sudo pacman-key --lsign-key 8E5BE1576DAA07CFFBE4FE66BCFC9EF7CA9E68B7
 ```
+
+OpenBSD's `pkg_add` trusts only packages the OpenBSD project signed, hence
+`-D unsigned`.
 
 Fedora ships FFmpeg without some patented codecs. If MP4 videos do not
 play, install the full FFmpeg from [RPM Fusion](https://rpmfusion.org):
@@ -100,8 +104,8 @@ Gentoo — drop the ebuild into a local overlay:
 
 ```bash
 mkdir -p /var/db/repos/local/media-gfx/blairqt
-cp blairqt-1.2.9.ebuild /var/db/repos/local/media-gfx/blairqt/
-ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.2.9.ebuild manifest
+cp blairqt-1.2.10.ebuild /var/db/repos/local/media-gfx/blairqt/
+ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.2.10.ebuild manifest
 emerge -av media-gfx/blairqt
 ```
 
@@ -248,7 +252,7 @@ python3 tools/html_scrape_bridge.py
 
 It listens on `127.0.0.1:8765`. Tick *This site has no API (dapi)* when adding
 the source. The packages ship the script too: `/usr/share/blairqt/tools/` on
-Linux, `/usr/local/share/blairqt/tools/` on FreeBSD, `tools\` next to
+Linux, `/usr/local/share/blairqt/tools/` on the BSDs, `tools\` next to
 `blairqt.exe` on Windows, `blairqt.app/Contents/Resources/tools/` on macOS.
 The tooltip of that checkbox shows the full path. The Flatpak keeps its copy
 inside the sandbox, where Flask is not installed; run the one from this
@@ -288,7 +292,7 @@ source, a download landing in the library.
 
 ## Data locations
 
-Linux and FreeBSD:
+Linux, FreeBSD and OpenBSD:
 
 - Settings: `~/.config/blairqt/blairqt.conf`
 - Library DB, sources, theme: `~/.local/share/blairqt/blairqt/`
@@ -348,7 +352,7 @@ license, but modifications to the files themselves stay MPL and stay open.
 **Trademarks.** Qt is a registered trademark of The Qt Company Ltd. B.LAIR_QT
 is an independent project and is neither affiliated with nor endorsed by The
 Qt Company. It links the Qt 6 libraries dynamically under the LGPL-3.0. The
-Linux and FreeBSD packages use the Qt your system provides, and the Flatpak
+Linux and BSD packages use the Qt your system provides, and the Flatpak
 the Qt of the KDE runtime. The Windows zip and
 the macOS app carry unmodified Qt libraries next to the program; replacing
 them with your own build of the same Qt version is allowed. Both carry the
