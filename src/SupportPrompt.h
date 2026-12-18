@@ -17,7 +17,7 @@ class QWidget;
 // Kept in the settings under support/.
 namespace SupportPrompt {
 
-inline constexpr char kUrl[] = "https://buymeacoffee.com/re_v0";
+inline constexpr char kUrl[] = "https://buymeacoffee.com/voyd0molnar";
 
 enum class Answer { Sure, Later, Never };
 

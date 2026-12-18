@@ -30,7 +30,7 @@ sandbox plugins.
 ## Quickstart
 
 Prebuilt packages are attached to each
-[release on GitHub](https://github.com/Re-V0/Booruqt/releases). Download the
+[release on GitHub](https://github.com/Voyd0Molnar/Booruqt/releases). Download the
 one for your system, then (with the version you downloaded):
 
 ```bash
@@ -47,7 +47,7 @@ address. Once per computer, trust the key they are signed with
 (fingerprint `8E5BE1576DAA07CFFBE4FE66BCFC9EF7CA9E68B7`):
 
 ```bash
-curl -LO https://raw.githubusercontent.com/Re-V0/Booruqt/main/packaging/re-v0-packages.asc
+curl -LO https://raw.githubusercontent.com/Voyd0Molnar/Booruqt/main/packaging/re-v0-packages.asc
 sudo pacman-key --add re-v0-packages.asc
 sudo pacman-key --lsign-key 8E5BE1576DAA07CFFBE4FE66BCFC9EF7CA9E68B7
 ```
@@ -100,8 +100,8 @@ Gentoo — drop the ebuild into a local overlay:
 
 ```bash
 mkdir -p /var/db/repos/local/media-gfx/blairqt
-cp blairqt-1.2.8.ebuild /var/db/repos/local/media-gfx/blairqt/
-ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.2.8.ebuild manifest
+cp blairqt-1.2.9.ebuild /var/db/repos/local/media-gfx/blairqt/
+ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.2.9.ebuild manifest
 emerge -av media-gfx/blairqt
 ```
 
@@ -335,7 +335,7 @@ involved.
 ## Support
 
 Buy me a Linux license — the evil GNU charges me $70 per install:
-[buymeacoffee.com/re_v0](https://buymeacoffee.com/re_v0)
+[buymeacoffee.com/voyd0molnar](https://buymeacoffee.com/voyd0molnar)
 
 ## License
 
