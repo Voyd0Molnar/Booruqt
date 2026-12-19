@@ -46,6 +46,7 @@
 #include <QApplication>
 #include <QBuffer>
 #include <QCheckBox>
+#include <QMouseEvent>
 #include <QComboBox>
 #include <QDialog>
 #include <QImage>
@@ -58,7 +59,6 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPlainTextEdit>
-#include <QListWidget>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -69,6 +69,8 @@
 #include <QFuture>
 #include <QtConcurrent/QtConcurrent>
 #include <QStandardPaths>
+#include <QStyle>
+#include <QStyleFactory>
 #include <QDir>
 #include <QFocusEvent>
 #include <QKeyEvent>
@@ -2742,13 +2744,11 @@ void testSearchTab()
         // --- Several sources at once, one of them dead.
         QTimer::singleShot(0, []() {
             auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            auto *list = dialog ? dialog->findChild<QListWidget *>() : nullptr;
-            if (!list)
+            if (!dialog)
                 return;
-            for (int i = 0; i < list->count(); ++i) {
-                const QString name = list->item(i)->text();
-                list->item(i)->setCheckState(name == QStringLiteral("Local") || name == QStringLiteral("Dead")
-                                                 ? Qt::Checked : Qt::Unchecked);
+            for (QCheckBox *box : dialog->findChildren<QCheckBox *>()) {
+                const QString name = box->property("sourceName").toString();
+                box->setChecked(name == QStringLiteral("Local") || name == QStringLiteral("Dead"));
             }
             dialog->accept();
         });
@@ -3324,11 +3324,10 @@ void pickSourcesInNextDialog(const QStringList &names)
 {
     QTimer::singleShot(0, [names]() {
         auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        auto *list = dialog ? dialog->findChild<QListWidget *>() : nullptr;
-        if (!list)
+        if (!dialog)
             return;
-        for (int i = 0; i < list->count(); ++i)
-            list->item(i)->setCheckState(names.contains(list->item(i)->text()) ? Qt::Checked : Qt::Unchecked);
+        for (QCheckBox *box : dialog->findChildren<QCheckBox *>())
+            box->setChecked(names.contains(box->property("sourceName").toString()));
         dialog->accept();
     });
 }
@@ -3481,6 +3480,86 @@ void testSearchTabNotices()
     settings.remove(QStringLiteral("startupSources"));
     settings.remove(QStringLiteral("welcomeCompleted"));
     settings.remove(QStringLiteral("resultsPerPage"));
+}
+
+// A click like a user's: press and release on the widget.
+void clickAt(QWidget *widget, const QPoint &pos)
+{
+    const QPointF local(pos);
+    const QPointF global(widget->mapToGlobal(pos));
+    QMouseEvent press(QEvent::MouseButtonPress, local, global, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, local, global, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(widget, &press);
+    QApplication::sendEvent(widget, &release);
+}
+
+void testStartupSourcesDialog()
+{
+    begin("Startup sources: picked with a click in every style");
+
+    SourceManager manager;
+    QStringList builtIn;
+    for (const auto &source : manager.sources())
+        builtIn << source->name();
+    for (const QString &name : std::as_const(builtIn))
+        manager.removeSource(name);
+    manager.addCustomSource(QStringLiteral("Safe & Sound"), QStringLiteral("gelbooru"), QStringLiteral("http://127.0.0.1:9"));
+    manager.addCustomSource(QStringLiteral("Other"), QStringLiteral("gelbooru"), QStringLiteral("http://127.0.0.1:9"));
+
+    QSettings settings;
+    settings.setValue(QStringLiteral("welcomeCompleted"), true);
+    settings.setValue(QStringLiteral("startupSources"), QStringList{QStringLiteral("Other")});
+
+    // Union (Plasma) gives item-view check boxes no size, so they could not
+    // be clicked: the dialog has to work there too, not only in Fusion.
+    QStringList styles{QStringLiteral("Fusion")};
+    for (const QString &key : QStyleFactory::keys()) {
+        if (key.compare(QStringLiteral("Union"), Qt::CaseInsensitive) == 0)
+            styles << key;
+    }
+    const QString originalStyle = QApplication::style()->name();
+
+    QSqlDatabase::removeDatabase(QStringLiteral("blairqt_library"));
+    {
+        LibraryDatabase library;
+        DownloadManager downloads(&library);
+        SearchTab tab(manager, &library, &downloads);
+        for (const QString &style : std::as_const(styles)) {
+            QApplication::setStyle(style);
+            settings.setValue(QStringLiteral("startupSources"), QStringList{QStringLiteral("Other")});
+            QString shownName;
+            bool otherWasChecked = false;
+            QTimer::singleShot(0, [&]() {
+                auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                if (!dialog)
+                    return;
+                for (QCheckBox *box : dialog->findChildren<QCheckBox *>()) {
+                    const QString name = box->property("sourceName").toString();
+                    if (name == QStringLiteral("Safe & Sound")) {
+                        shownName = box->text();
+                        // On the name, not the box: users click the words.
+                        clickAt(box, QPoint(box->sizeHint().width() - 6, box->height() / 2));
+                    } else if (name == QStringLiteral("Other")) {
+                        otherWasChecked = box->isChecked();
+                        clickAt(box, QPoint(box->height() / 2, box->height() / 2));
+                    }
+                }
+                dialog->accept();
+            });
+            tab.chooseStartupSources();
+            check(qPrintable(style + QStringLiteral(": the saved source starts ticked")), otherWasChecked);
+            check(qPrintable(style + QStringLiteral(": \"&\" in a name is shown, not a shortcut")),
+                  shownName == QStringLiteral("Safe && Sound"), shownName);
+            const QStringList saved = settings.value(QStringLiteral("startupSources")).toStringList();
+            check(qPrintable(style + QStringLiteral(": a click on the name ticks it, a click on the box unticks")),
+                  saved == QStringList{QStringLiteral("Safe & Sound")}, saved.join(QStringLiteral(", ")));
+        }
+    }
+    QApplication::setStyle(originalStyle);
+    if (styles.size() == 1)
+        std::cout << "  (Union style not installed: checked in Fusion only)\n";
+    settings.remove(QStringLiteral("startupSources"));
+    settings.remove(QStringLiteral("welcomeCompleted"));
 }
 
 void testDetectorHostNotFound()
@@ -4102,6 +4181,7 @@ int main(int argc, char **argv)
     testLibraryTagEdits();
     testLibraryTabTagEdit();
     testSearchTabNotices();
+    testStartupSourcesDialog();
     testDetectorHostNotFound();
     testLibraryImport();
     testLibraryTabImport();

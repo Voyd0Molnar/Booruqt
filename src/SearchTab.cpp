@@ -38,12 +38,12 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QListView>
-#include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -82,6 +82,40 @@ QString failureText(const QNetworkReply *reply, int httpStatus)
         return reply->errorString();
     const QString phrase = reply->attribute(QNetworkRequest::HttpReasonPhraseAttribute).toString();
     return QStringLiteral("HTTP %1 %2").arg(httpStatus).arg(phrase).trimmed();
+}
+
+// A scrolling list of plain check boxes, one per source. Not QListWidget check
+// items: those depend on the style's item-view indicator, and Plasma's Union
+// style reports it as zero-sized, so clicks never toggle it and the box is
+// drawn over the name. A QCheckBox works in every style and toggles on a click
+// on its name too.
+QScrollArea *makeSourceChecklist(const QStringList &names, const QStringList &checked, QWidget *parent)
+{
+    auto *area = new QScrollArea(parent);
+    area->setObjectName(QStringLiteral("sourceChecklist"));
+    area->setWidgetResizable(true);
+    auto *content = new QWidget(area);
+    auto *column = new QVBoxLayout(content);
+    for (const QString &name : names) {
+        // "&" would turn the next letter into a shortcut and vanish.
+        auto *box = new QCheckBox(QString(name).replace(QLatin1Char('&'), QStringLiteral("&&")), content);
+        box->setProperty("sourceName", name);
+        box->setChecked(checked.contains(name));
+        column->addWidget(box);
+    }
+    column->addStretch();
+    area->setWidget(content);
+    return area;
+}
+
+QStringList checkedSources(const QScrollArea *area)
+{
+    QStringList names;
+    for (const QCheckBox *box : area->widget()->findChildren<QCheckBox *>()) {
+        if (box->isChecked())
+            names.append(box->property("sourceName").toString());
+    }
+    return names;
 }
 
 } // namespace
@@ -505,12 +539,10 @@ void SearchTab::chooseMultipleSources()
     dialog.resize(320, 420);
 
     auto *layout = new QVBoxLayout(&dialog);
-    auto *list = new QListWidget(&dialog);
-    for (const auto &source : m_sourceManager.sources()) {
-        auto *item = new QListWidgetItem(source->name(), list);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(m_selectedMergeSources.contains(source->name()) ? Qt::Checked : Qt::Unchecked);
-    }
+    QStringList names;
+    for (const auto &source : m_sourceManager.sources())
+        names.append(source->name());
+    auto *list = makeSourceChecklist(names, m_selectedMergeSources, &dialog);
     layout->addWidget(list);
 
     auto *buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
@@ -521,11 +553,7 @@ void SearchTab::chooseMultipleSources()
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    QStringList selected;
-    for (int i = 0; i < list->count(); ++i) {
-        if (list->item(i)->checkState() == Qt::Checked)
-            selected.append(list->item(i)->text());
-    }
+    const QStringList selected = checkedSources(list);
     if (selected.isEmpty())
         return; // keep the previous selection rather than searching nothing
 
@@ -555,14 +583,15 @@ void SearchTab::runStartupSourcesDialog(bool firstRun)
     info->setWordWrap(true);
     layout->addWidget(info);
 
-    auto *list = new QListWidget(&dialog);
+    QStringList names;
+    QStringList checked;
     for (const auto &source : m_sourceManager.sources()) {
-        auto *item = new QListWidgetItem(source->name(), list);
-        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        const bool checked = firstRun ? source->name().contains(QStringLiteral("safe"), Qt::CaseInsensitive)
-                                       : current.contains(source->name());
-        item->setCheckState(checked ? Qt::Checked : Qt::Unchecked);
+        names.append(source->name());
+        if (firstRun ? source->name().contains(QStringLiteral("safe"), Qt::CaseInsensitive)
+                     : current.contains(source->name()))
+            checked.append(source->name());
     }
+    auto *list = makeSourceChecklist(names, checked, &dialog);
     layout->addWidget(list);
 
     auto *buttonBox = new QDialogButtonBox(firstRun ? QDialogButtonBox::Ok
@@ -574,11 +603,7 @@ void SearchTab::runStartupSourcesDialog(bool firstRun)
     if (dialog.exec() != QDialog::Accepted && !firstRun)
         return;
 
-    QStringList selected;
-    for (int i = 0; i < list->count(); ++i) {
-        if (list->item(i)->checkState() == Qt::Checked)
-            selected.append(list->item(i)->text());
-    }
+    const QStringList selected = checkedSources(list);
 
     settings.setValue(QStringLiteral("startupSources"), selected);
     settings.setValue(QStringLiteral("welcomeCompleted"), true);
