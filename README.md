@@ -338,6 +338,8 @@ involved.
 
 ## Support
 
+Cat name is Tail Touch.
+
 Buy me a Linux license — the evil GNU charges me $70 per install:
 [buymeacoffee.com/voyd0molnar](https://buymeacoffee.com/voyd0molnar)
 
