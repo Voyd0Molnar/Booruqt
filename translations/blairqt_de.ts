@@ -270,6 +270,26 @@
         <source>Strona posta</source>
         <translation>Beitragsseite</translation>
     </message>
+    <message>
+        <source>Szukaj &quot;%1&quot;</source>
+        <translation>Nach „%1“ suchen</translation>
+    </message>
+    <message>
+        <source>Dodaj do wyszukiwania</source>
+        <translation>Zur Suche hinzufügen</translation>
+    </message>
+    <message>
+        <source>Wyklucz z wyszukiwania</source>
+        <translation>Von der Suche ausschließen</translation>
+    </message>
+    <message>
+        <source>Dodaj do czarnej listy</source>
+        <translation>Zur Blacklist hinzufügen</translation>
+    </message>
+    <message>
+        <source>Kopiuj tag</source>
+        <translation>Tag kopieren</translation>
+    </message>
 </context>
 <context>
     <name>DownloadManager</name>
@@ -1033,6 +1053,26 @@ Nein - die Dateien bleiben am alten Ort und sind nur unter &quot;(alle Ordner)&q
     <message>
         <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
         <translation>Fragt jede Quelle nur nach Posts mit der Einstufung general/safe und blendet den Rest aus, auch Posts ohne Einstufung</translation>
+    </message>
+    <message>
+        <source>Anulowano pobieranie, pominięte pliki: %1</source>
+        <translation>Download abgebrochen, übersprungene Dateien: %1</translation>
+    </message>
+    <message>
+        <source>Anuluj</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>Hält den Download an. Bereits gespeicherte Dateien bleiben.</translation>
+    </message>
+    <message>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>Download: %1 von %2</translation>
+    </message>
+    <message>
+        <source>Dodano &quot;%1&quot; do czarnej listy.</source>
+        <translation>&quot;%1&quot; zur Blacklist hinzugefügt.</translation>
     </message>
 </context>
 <context>

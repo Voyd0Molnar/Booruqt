@@ -317,7 +317,19 @@ QVector<Post> LibraryDatabase::search(const QString &tagQuery, int limit, qint64
     if (!m_db.isOpen())
         return results;
 
-    const QStringList terms = distinctTerms(tagQuery.trimmed());
+    // "-tag" leaves out the posts that have the tag. A few real tags begin
+    // with "-" too ("-_-"); one the library knows is searched for as it is.
+    QStringList terms;
+    QStringList excluded;
+    for (const QString &term : distinctTerms(tagQuery.trimmed())) {
+        // A "-" whose tag is still to come asks for nothing yet.
+        if (term == QLatin1String("-") && cappedTagCount(term) == 0)
+            continue;
+        if (term.size() > 1 && term.startsWith(QLatin1Char('-')) && cappedTagCount(term) == 0)
+            excluded.append(term.mid(1));
+        else
+            terms.append(term);
+    }
 
     // The folder as a prefix ending in "/", so "/lib" does not match "/library".
     QString dirPrefix;
@@ -361,6 +373,15 @@ QVector<Post> LibraryDatabase::search(const QString &tagQuery, int limit, qint64
     for (int i = 1; i < ordered.size(); ++i) {
         where << QStringLiteral("EXISTS (SELECT 1 FROM post_tags WHERE tag = :tag%1 AND post_id = first.post_id)")
                      .arg(i);
+    }
+    if (!excluded.isEmpty()) {
+        // Collected once for all the tags. Asking for each tag at each post
+        // took a minute with a long blacklist pasted into the filter.
+        QStringList names;
+        for (int i = 0; i < excluded.size(); ++i)
+            names << QStringLiteral(":not%1").arg(i);
+        where << idColumn + QStringLiteral(" NOT IN (SELECT post_id FROM post_tags WHERE tag IN (")
+                     + names.join(QLatin1Char(',')) + QStringLiteral("))");
     }
     if (!tagPrefix.isEmpty()) {
         where << idColumn + QStringLiteral(" IN (SELECT post_id FROM post_tags WHERE tag LIKE :tag_prefix ESCAPE '\\')");
@@ -424,6 +445,8 @@ QVector<Post> LibraryDatabase::search(const QString &tagQuery, int limit, qint64
         q.bindValue(QStringLiteral(":tag_prefix"), escapeLike(tagPrefix) + QLatin1Char('%'));
     for (int i = 0; i < ordered.size(); ++i)
         q.bindValue(QStringLiteral(":tag%1").arg(i), ordered.at(i));
+    for (int i = 0; i < excluded.size(); ++i)
+        q.bindValue(QStringLiteral(":not%1").arg(i), excluded.at(i));
     if (!dirPrefix.isEmpty()) {
         q.bindValue(QStringLiteral(":dir_a"), dirPrefix);
         q.bindValue(QStringLiteral(":dir_b"), dirPrefix);

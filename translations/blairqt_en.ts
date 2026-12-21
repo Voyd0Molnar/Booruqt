@@ -270,6 +270,26 @@
         <source>Strona posta</source>
         <translation>Post page</translation>
     </message>
+    <message>
+        <source>Szukaj &quot;%1&quot;</source>
+        <translation>Search for &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>Dodaj do wyszukiwania</source>
+        <translation>Add to search</translation>
+    </message>
+    <message>
+        <source>Wyklucz z wyszukiwania</source>
+        <translation>Exclude from search</translation>
+    </message>
+    <message>
+        <source>Dodaj do czarnej listy</source>
+        <translation>Add to blacklist</translation>
+    </message>
+    <message>
+        <source>Kopiuj tag</source>
+        <translation>Copy tag</translation>
+    </message>
 </context>
 <context>
     <name>DownloadManager</name>
@@ -1033,6 +1053,26 @@ No - the files stay where they are and are only visible under &quot;(all folders
     <message>
         <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
         <translation>Asks every source for posts rated general/safe only and hides the rest, posts without a rating included</translation>
+    </message>
+    <message>
+        <source>Anulowano pobieranie, pominięte pliki: %1</source>
+        <translation>Download cancelled, files skipped: %1</translation>
+    </message>
+    <message>
+        <source>Anuluj</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>Stops downloading. Files already saved stay.</translation>
+    </message>
+    <message>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>Downloading: %1 of %2</translation>
+    </message>
+    <message>
+        <source>Dodano &quot;%1&quot; do czarnej listy.</source>
+        <translation>Added &quot;%1&quot; to the blacklist.</translation>
     </message>
 </context>
 <context>

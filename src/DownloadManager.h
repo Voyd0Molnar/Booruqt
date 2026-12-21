@@ -10,6 +10,7 @@
 #include <QList>
 #include <QObject>
 #include <QString>
+#include <QHash>
 #include <QSet>
 #include "Post.h"
 
@@ -35,6 +36,11 @@ public:
 
     void download(const Post &post);
 
+    // Drops everything waiting and breaks off what is running. Files already
+    // saved stay; an unfinished one leaves nothing behind. Says nothing
+    // through downloadFinished(): nothing failed.
+    void cancelAll();
+
     // Whether the post's file is already here or on its way, for the label
     // of the buttons that download it.
     enum class State { Missing, Running, Saved };
@@ -57,6 +63,13 @@ public:
 signals:
     // path is empty on failure; skipped means it already existed.
     void downloadFinished(QString path, bool ok, bool skipped, QString error);
+    // What stateOf() says about the post has changed.
+    void stateChanged(const Post &post, DownloadManager::State state);
+    // How many of the files asked for are through, saved or not. Counted from
+    // the moment the first one was queued; 0 of 0 once nothing is left.
+    void progressChanged(int done, int total);
+    // After cancelAll(): how many files it stopped.
+    void cancelled(int count);
 
 private:
     struct Queued {
@@ -67,6 +80,8 @@ private:
     QString targetFilePath(const Post &post) const;
     void startQueued();
     void start(const Post &post, const QString &path);
+    // One queued file is through; its path is free again.
+    void finish(const Post &post, const QString &path, State state);
 
     QNetworkAccessManager *m_manager;
     LibraryDatabase *m_library;
@@ -75,5 +90,9 @@ private:
     QSet<QString> m_inFlight;
     QList<Queued> m_queue;
     int m_running = 0;
+    // The requests of the running downloads, for cancelAll().
+    QHash<QNetworkReply *, Queued> m_replies;
+    int m_batchTotal = 0;
+    int m_batchDone = 0;
     int m_transferTimeoutMs = 30000;
 };

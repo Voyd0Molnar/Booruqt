@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <QPoint>
 #include <QSize>
 #include <QVector>
 
@@ -31,6 +32,10 @@ void configure(QListView *view);
 
 // Resizes the cells of a view set up by configure().
 void setCellSize(QListView *view, const QSize &size);
+
+// Whether pos (in the viewport) is on a picture, not on the empty part of its
+// cell: a drag from a picture takes it along, one from beside it selects.
+bool isOnPicture(const QListView *view, const QPoint &pos);
 
 // The rows inside the viewport, in order.
 QVector<int> visibleRows(const QListView *view, const GalleryModel *model);

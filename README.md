@@ -104,8 +104,8 @@ Gentoo — drop the ebuild into a local overlay:
 
 ```bash
 mkdir -p /var/db/repos/local/media-gfx/blairqt
-cp blairqt-1.3.0.ebuild /var/db/repos/local/media-gfx/blairqt/
-ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.3.0.ebuild manifest
+cp blairqt-1.4.0.ebuild /var/db/repos/local/media-gfx/blairqt/
+ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.4.0.ebuild manifest
 emerge -av media-gfx/blairqt
 ```
 
@@ -178,7 +178,8 @@ found" is a DNS block: try another DNS or a VPN.
 In the zoom viewer, ← and → walk through the results or the library in the
 order shown, loading the next page at the end; **Download** saves the picture
 on screen. Tags in the details panel are coloured by kind (artist, character,
-series) where the site tells them apart.
+series) where the site tells them apart. A click on a tag searches for it; a
+right-click adds it to the search, excludes it or blacklists it.
 
 Video posts (WebM, MP4) play in the zoom viewer as soon as it opens, in a loop
 and without sound, and so do GIFs. **Settings → Appearance → Animated
@@ -194,7 +195,9 @@ from inside the app and the tags follow; re-downloading a post you already
 have is detected and skipped. A download is written to a temporary file and
 renamed only when complete, so a broken transfer never leaves half an image
 behind. A large batch runs six at a time and the rest wait their turn; the
-Library tab picks up what arrives by itself.
+status bar shows how far it is, with a button to cancel. In the search results
+a tick marks posts you already have, an arrow those on their way. The Library
+tab picks up what arrives by itself.
 
 Each image also gets a hidden tags sidecar next to it — `image.png` gets
 `.image.png.txt`, one line of space-separated tags. It follows the file when
@@ -210,12 +213,12 @@ The same file twice is noticed by its content. The folder is set in
 found again.
 
 The folders are listed beside the grid, each with everything below it;
-**Folders** hides the list, and a right-click adds, renames or deletes one. The
-grid follows the tags as you type them. Enter makes them match whole, ignoring
-case: `solo` then does not find `solo_focus`. Sort by date, score, resolution
-or at random. Zoom opens
-local files instantly, GIFs and video included; a video's thumbnail is its
-first frame.
+**Folders** hides the list, and a right-click adds, renames or deletes one.
+The grid follows the tags as you type them. Enter makes them match whole,
+ignoring case: `solo` then does not find `solo_focus`. Sort by date, score,
+resolution or at random. `-tag` leaves posts out. Pictures can be dragged from
+the grid into other programs, which get copies. Zoom opens local files
+instantly, GIFs and video included; a video's thumbnail is its first frame.
 
 ## Blacklist
 

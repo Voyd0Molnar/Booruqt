@@ -45,12 +45,14 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -77,6 +79,16 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_detailsPanel, &DetailsPanel::zoomRequested, this, &MainWindow::onZoomRequested);
     connect(m_detailsPanel, &DetailsPanel::downloadRequested, this, &MainWindow::onDetailsDownloadRequested);
 
+    connect(m_detailsPanel, &DetailsPanel::tagActionRequested, this, &MainWindow::onTagAction);
+    connect(m_downloadManager, &DownloadManager::cancelled, this, [this](int count) {
+        m_statusLabel->setText(tr("Anulowano pobieranie, pominięte pliki: %1").arg(count));
+    });
+    // Also when the post was downloaded as one of many.
+    connect(m_downloadManager, &DownloadManager::stateChanged, this, [this](const Post &post) {
+        if (m_detailsPanel->hasPost() && m_detailsPanel->currentPost().id == post.id)
+            refreshDetailsDownloadText();
+    });
+
     connect(m_downloadManager, &DownloadManager::downloadFinished, this,
             [this](const QString &path, bool ok, bool skipped, const QString &error) {
                 if (ok && skipped)
@@ -85,7 +97,6 @@ MainWindow::MainWindow(QWidget *parent)
                     m_statusLabel->setText(tr("Zapisano: %1").arg(path));
                 else
                     m_statusLabel->setText(tr("Błąd pobierania: %1").arg(error));
-                refreshDetailsDownloadText();
                 // Also when skipped: a file found on disk is indexed again.
                 if (ok)
                     m_libraryTab->noteLibraryChanged();
@@ -179,15 +190,18 @@ void MainWindow::buildUi()
 
     buildLanguageMenu(settingsMenu);
 
-    auto *tabs = new QTabWidget(this);
+    m_tabs = new QTabWidget(this);
     m_searchTab = new SearchTab(m_sourceManager, m_library.get(), m_downloadManager, this);
-    tabs->addTab(m_searchTab, tr("Wyszukiwanie"));
+    m_tabs->addTab(m_searchTab, tr("Wyszukiwanie"));
     m_libraryTab = new LibraryTab(m_library.get(), m_downloadManager, this);
-    tabs->addTab(m_libraryTab, tr("Biblioteka"));
-    setCentralWidget(tabs);
+    m_tabs->addTab(m_libraryTab, tr("Biblioteka"));
+    setCentralWidget(m_tabs);
 
     m_statusLabel = new QLabel(this);
-    statusBar()->addWidget(m_statusLabel);
+    // A long path is cut off instead of making the window wider.
+    m_statusLabel->setMinimumWidth(1);
+    statusBar()->addWidget(m_statusLabel, 1);
+    buildDownloadProgress();
 
     // Debug log: every request plus status/snippet on empty results.
     auto *logDock = new QDockWidget(tr("Log sieciowy"), this);
@@ -522,6 +536,7 @@ void MainWindow::connectGallery(Tab *tab)
 {
     connect(tab, &Tab::postClicked, this, [this, tab](const Post &post, const QPixmap &preview) {
         m_detailsGallery = tab;
+        m_detailsTab = tab;
         showPostInDetailsPanel(post, preview);
     });
     // The arrows reach posts whose thumbnail is still loading.
@@ -530,6 +545,68 @@ void MainWindow::connectGallery(Tab *tab)
         if (m_detailsPanel->hasPost())
             m_detailsPanel->updatePreview(model->postAt(index.row()), model->thumbnailAt(index.row()));
     });
+}
+
+void MainWindow::buildDownloadProgress()
+{
+    auto *box = new QWidget(this);
+    box->setObjectName(QStringLiteral("downloadProgress"));
+    auto *layout = new QHBoxLayout(box);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto *text = new QLabel(box);
+    text->setObjectName(QStringLiteral("downloadProgressText"));
+    auto *bar = new QProgressBar(box);
+    bar->setTextVisible(false);
+    bar->setFixedWidth(120);
+    auto *cancel = new QPushButton(tr("Anuluj"), box);
+    cancel->setObjectName(QStringLiteral("cancelDownloads"));
+    cancel->setToolTip(tr("Zatrzymuje pobieranie. Zapisane już pliki zostają."));
+    layout->addWidget(text);
+    layout->addWidget(bar);
+    layout->addWidget(cancel);
+    // Room for the button at all times, so the window does not jump.
+    statusBar()->setMinimumHeight(box->sizeHint().height() + 4);
+    statusBar()->addPermanentWidget(box);
+    box->hide();
+    connect(cancel, &QPushButton::clicked, m_downloadManager, &DownloadManager::cancelAll);
+
+    // A picture that is here in a moment needs no bar.
+    auto *delay = new QTimer(box);
+    delay->setSingleShot(true);
+    delay->setInterval(400);
+    connect(delay, &QTimer::timeout, box, &QWidget::show);
+    connect(m_downloadManager, &DownloadManager::progressChanged, box, [=](int done, int total) {
+        if (total == 0) {
+            delay->stop();
+            box->hide();
+            return;
+        }
+        text->setText(tr("Pobieranie: %1 z %2").arg(done).arg(total));
+        bar->setMaximum(total);
+        bar->setValue(done);
+        if (box->isHidden() && !delay->isActive())
+            delay->start();
+    });
+}
+
+void MainWindow::onTagAction(const QString &tag, DetailsPanel::TagAction action)
+{
+    if (tag.isEmpty() || !m_detailsGallery)
+        return;
+    if (action == DetailsPanel::TagAction::Blacklist) {
+        Blacklist::setGlobalTags(Blacklist::globalTags() + QStringList{tag});
+        m_searchTab->searchAgain();
+        if (Blacklist::appliesToLibrary())
+            m_libraryTab->searchLibrary();
+        m_statusLabel->setText(tr("Dodano \"%1\" do czarnej listy.").arg(tag));
+        return;
+    }
+    // The tab the post came from, which may not be the one in front.
+    m_tabs->setCurrentWidget(m_detailsTab);
+    if (action == DetailsPanel::TagAction::Search)
+        m_detailsGallery->searchTag(tag);
+    else
+        m_detailsGallery->addTagToSearch(tag, action == DetailsPanel::TagAction::Exclude);
 }
 
 void MainWindow::refreshDetailsDownloadText()

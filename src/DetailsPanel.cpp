@@ -7,7 +7,13 @@
 
 #include "DetailsPanel.h"
 
+#include <QAction>
+#include <QClipboard>
+#include <QContextMenuEvent>
+#include <QGuiApplication>
 #include <QLabel>
+#include <QMenu>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
@@ -72,7 +78,15 @@ DetailsPanel::DetailsPanel(QWidget *parent)
 
     m_tagsLabel = new QLabel(this);
     m_tagsLabel->setWordWrap(true);
-    m_tagsLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_tagsLabel->setObjectName(QStringLiteral("detailsTagsLabel"));
+    m_tagsLabel->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::LinksAccessibleByMouse);
+    m_tagsLabel->installEventFilter(this);
+    connect(m_tagsLabel, &QLabel::linkActivated, this, [this](const QString &link) {
+        emit tagActionRequested(tagFromLink(link), TagAction::Search);
+    });
+    connect(m_tagsLabel, &QLabel::linkHovered, this, [this](const QString &link) {
+        m_hoveredTag = tagFromLink(link);
+    });
     // Rich text for the colours; every tag in it is escaped (tagsHtml()).
     m_tagsLabel->setTextFormat(Qt::RichText);
     m_tagsLabel->setAlignment(Qt::AlignTop | Qt::AlignLeft);
@@ -155,6 +169,61 @@ void DetailsPanel::showPost(const Post &post, const QPixmap &preview)
     m_downloadButton->setEnabled(!post.fileUrl.isEmpty());
 }
 
+bool DetailsPanel::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_tagsLabel && event->type() == QEvent::ContextMenu) {
+        const auto *menuEvent = static_cast<QContextMenuEvent *>(event);
+        // Beside a tag the label's own menu copies the selected text.
+        const QString tag = menuEvent->reason() == QContextMenuEvent::Mouse ? tagAt(menuEvent->pos()) : QString();
+        if (!tag.isEmpty()) {
+            showTagMenu(tag, menuEvent->globalPos());
+            return true;
+        }
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void DetailsPanel::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::PaletteChange && m_hasPost)
+        showTags();
+}
+
+QString DetailsPanel::tagAt(const QPoint &pos)
+{
+    // A label tells which link the mouse enters, not which one is at a point,
+    // and says nothing when its text changes under a resting mouse: the arrow
+    // keys in the viewer do that. So: out of the label and back in.
+    m_hoveredTag.clear();
+    for (const QPoint &point : {QPoint(-1, -1), pos}) {
+        QMouseEvent move(QEvent::MouseMove, point, m_tagsLabel->mapToGlobal(point), Qt::NoButton, Qt::NoButton,
+                         Qt::NoModifier);
+        QCoreApplication::sendEvent(m_tagsLabel, &move);
+    }
+    return m_hoveredTag;
+}
+
+void DetailsPanel::showTagMenu(const QString &tag, const QPoint &globalPos)
+{
+    // By value: the menu runs an event loop in which the mouse moves on.
+    QMenu menu(this);
+    const auto add = [&](const QString &text, TagAction action) {
+        connect(menu.addAction(text), &QAction::triggered, this,
+                [this, tag, action]() { emit tagActionRequested(tag, action); });
+    };
+    // "&" in a menu text marks a shortcut key.
+    const QString shown = QString(tag).replace(QLatin1Char('&'), QStringLiteral("&&"));
+    add(tr("Szukaj \"%1\"").arg(shown), TagAction::Search);
+    add(tr("Dodaj do wyszukiwania"), TagAction::Add);
+    add(tr("Wyklucz z wyszukiwania"), TagAction::Exclude);
+    menu.addSeparator();
+    add(tr("Dodaj do czarnej listy"), TagAction::Blacklist);
+    connect(menu.addAction(tr("Kopiuj tag")), &QAction::triggered, this,
+            [tag]() { QGuiApplication::clipboard()->setText(tag); });
+    menu.exec(globalPos);
+}
+
 void DetailsPanel::showTags()
 {
     if (m_currentPost.tags.isEmpty()) {
@@ -162,7 +231,7 @@ void DetailsPanel::showTags()
         return;
     }
     const bool dark = palette().color(QPalette::Window).lightness() < 128;
-    m_tagsLabel->setText(tagsHtml(m_currentPost, dark));
+    m_tagsLabel->setText(tagsHtml(m_currentPost, dark, palette().color(QPalette::WindowText)));
 }
 
 bool DetailsPanel::isShown(const Post &post) const
@@ -189,8 +258,19 @@ void DetailsPanel::updateTagCategories(const Post &post)
     showTags();
 }
 
-QString DetailsPanel::tagsHtml(const Post &post, bool darkBackground)
+QString DetailsPanel::tagFromLink(const QString &link)
 {
+    return QUrl::fromPercentEncoding(link.mid(link.indexOf(QLatin1Char(':')) + 1).toUtf8());
+}
+
+QString DetailsPanel::tagsHtml(const Post &post, bool darkBackground, const QColor &text)
+{
+    // Percent-encoded, so nothing in a tag can end the attribute.
+    const auto linked = [](const QString &tag, const QString &colour) {
+        return QStringLiteral("<a href=\"tag:%1\" style=\"color:%2;text-decoration:none\">").arg(
+                   QString::fromLatin1(QUrl::toPercentEncoding(tag)), colour)
+            + tag.toHtmlEscaped() + QStringLiteral("</a>");
+    };
     struct Kind {
         const char *name;
         const char *onDark;
@@ -215,15 +295,13 @@ QString DetailsPanel::tagsHtml(const Post &post, bool darkBackground)
                 continue;
             placed.append(tag);
             const char *colour = darkBackground ? kind.onDark : kind.onLight;
-            parts.append(colour ? QStringLiteral("<span style=\"color:%1\">%2</span>")
-                                      .arg(QLatin1String(colour), tag.toHtmlEscaped())
-                                : tag.toHtmlEscaped());
+            parts.append(linked(tag, colour ? QString::fromLatin1(colour) : text.name()));
         }
     }
     // A kind this list does not name: still shown, as general.
     for (const QString &tag : post.tags) {
         if (!placed.contains(tag))
-            parts.append(tag.toHtmlEscaped());
+            parts.append(linked(tag, text.name()));
     }
     return parts.join(QStringLiteral(", "));
 }

@@ -52,6 +52,10 @@
 #include <QBuffer>
 #include <QCheckBox>
 #include <QMouseEvent>
+#include <QClipboard>
+#include <QContextMenuEvent>
+#include <QTextDocument>
+#include <QTextBlock>
 #include <QComboBox>
 #include <QDialog>
 #include <QImage>
@@ -323,6 +327,14 @@ void testTagInput()
           TagLineEdit::tokenAt(QStringLiteral("1girl bald solo"), 10), QStringLiteral("bald"));
     equal("caret at start", TagLineEdit::tokenAt(QStringLiteral("bald"), 0), QString());
     equal("caret after separator", TagLineEdit::tokenAt(QStringLiteral("1girl "), 6), QString());
+    equal("a tag added", TagLineEdit::withTag(QStringLiteral(" 1girl  solo "), QStringLiteral("hat"), false),
+          QStringLiteral("1girl solo hat"));
+    equal("already there", TagLineEdit::withTag(QStringLiteral("Hat solo"), QStringLiteral("hat"), false),
+          QStringLiteral("Hat solo"));
+    equal("wanted becomes excluded", TagLineEdit::withTag(QStringLiteral("hat solo"), QStringLiteral("hat"), true),
+          QStringLiteral("solo -hat"));
+    equal("and back", TagLineEdit::withTag(QStringLiteral("solo -hat"), QStringLiteral("hat"), false),
+          QStringLiteral("solo hat"));
 
     {
         TagLineEdit edit;
@@ -657,6 +669,25 @@ void testLibraryExactTags()
     equal("all terms are required", ids(db.search(QStringLiteral("red dress"), -1)), QStringLiteral("e2"));
     equal("case does not matter", ids(db.search(QStringLiteral("SOLO_FOCUS"), -1)), QStringLiteral("e1"));
     equal("a repeated term counts once", ids(db.search(QStringLiteral("solo Solo"), -1)), QStringLiteral("e3"));
+
+    // "-tag" leaves posts out.
+    equal("an excluded tag", ids(db.search(QStringLiteral("-solo_focus"), -1, 0, root, true)), QStringLiteral("e2,e3"));
+    equal("an excluded tag matches whole too", ids(db.search(QStringLiteral("-solo"), -1, 0, root, true)), QStringLiteral("e1,e2"));
+    equal("wanted and excluded together", ids(db.search(QStringLiteral("-HAT red"), -1, 0, root, true)), QString());
+    equal("several excluded", ids(db.search(QStringLiteral("-hat -1girl"), -1, 0, root, true)), QStringLiteral("e3"));
+    equal("excluding, the second page", ids(db.search(QStringLiteral("-hat"), 1, 0, root, true, LibraryDatabase::Sort::Oldest, 1)), QStringLiteral("e3"));
+    equal("an excluded tag nobody has", ids(db.search(QStringLiteral("-nothing"), -1, 0, root, true)), QStringLiteral("e1,e2,e3"));
+    QStringList blacklist;
+    for (int i = 0; i < 2000; ++i)
+        blacklist << QStringLiteral("-nobody_has_%1").arg(i);
+    equal("a long blacklist pasted in", ids(db.search(blacklist.join(QLatin1Char(' ')) + QStringLiteral(" -hat"), -1, 0, root, true)),
+          QStringLiteral("e1,e3"));
+    equal("a lone \"-\" asks for nothing", ids(db.search(QStringLiteral("solo -"), -1, 0, root, true)), QStringLiteral("e3"));
+    add(root + QStringLiteral("/art/4.jpg"), QStringLiteral("-_- solo"), QStringLiteral("e4"));
+    equal("a tag that begins with \"-\" is still found", ids(db.search(QStringLiteral("-_-"), -1, 0, root, true)),
+          QStringLiteral("e4"));
+    equal("and can be excluded", ids(db.search(QStringLiteral("solo --_-"), -1, 0, root, true)), QStringLiteral("e3"));
+    db.removePost(root + QStringLiteral("/art/4.jpg"));
 
     // LIKE ignored ASCII case: "art" and "Art" are different folders on Linux.
     equal("folder filter respects case", ids(db.search(QString(), -1, 0, root + QStringLiteral("/art"))),
@@ -3197,6 +3228,296 @@ ModalScript::Step typeFolder(const QString &path, bool *ok = nullptr)
     };
 }
 
+void testCancelDownloads()
+{
+    begin("Downloads: progress and cancelling");
+    QTemporaryDir dir;
+    RouteServer server([](const QString &path, const QUrlQuery &) {
+        RouteServer::Answer answer;
+        answer.status = 200;
+        answer.type = "image/png";
+        answer.body = QByteArray(5000, 'x');
+        if (path.startsWith(QStringLiteral("/slow")))
+            answer.delayMs = 1500;
+        return answer;
+    });
+    DownloadManager manager(nullptr);
+    manager.setDownloadDir(dir.path());
+    const auto post = [&server](int id, bool slow) {
+        Post p;
+        p.id = QString::number(id);
+        p.sourceName = QStringLiteral("Test");
+        p.fileUrl = server.base() + (slow ? QStringLiteral("/slow/") : QStringLiteral("/fast/")) + p.id
+            + QStringLiteral(".png");
+        return p;
+    };
+    QStringList progress;
+    QStringList states;
+    int finished = 0;
+    int cancelled = 0;
+    QObject::connect(&manager, &DownloadManager::progressChanged, [&](int done, int total) {
+        progress << QStringLiteral("%1/%2").arg(done).arg(total);
+    });
+    QObject::connect(&manager, &DownloadManager::stateChanged, [&](const Post &p, DownloadManager::State state) {
+        states << p.id + QLatin1Char('=') + QString::number(int(state));
+    });
+    QObject::connect(&manager, &DownloadManager::downloadFinished, [&]() { ++finished; });
+    QObject::connect(&manager, &DownloadManager::cancelled, [&](int count) { cancelled = count; });
+
+    manager.cancelAll();
+    check("nothing to cancel, nothing said", progress.isEmpty() && cancelled == 0);
+
+    manager.download(post(1, false));
+    manager.download(post(1, false));
+    equal("a second click does not count twice", progress.join(QLatin1Char(' ')), QStringLiteral("0/1"));
+    waitFor(5000, [&]() { return finished == 1; });
+    equal("over once the last file is through", progress.join(QLatin1Char(' ')), QStringLiteral("0/1 0/0"));
+    equal("on its way, then saved", states.join(QLatin1Char(' ')),
+          QStringLiteral("1=%1 1=%2").arg(int(DownloadManager::State::Running)).arg(int(DownloadManager::State::Saved)));
+
+    progress.clear();
+    finished = 0;
+    for (int id = 2; id <= 3; ++id)
+        manager.download(post(id, false));
+    for (int id = 4; id <= 15; ++id)
+        manager.download(post(id, true));
+    waitFor(5000, [&]() { return finished == 2; });
+    equal("two of fourteen", progress.last(), QStringLiteral("2/14"));
+    check("the rest runs or waits", manager.runningCount() == DownloadManager::kMaxParallel && manager.queuedCount() == 6,
+          QString::number(manager.queuedCount()));
+    manager.cancelAll();
+    check("stopped at once", manager.runningCount() == 0 && manager.queuedCount() == 0 && cancelled == 12
+              && progress.last() == QStringLiteral("0/0"), QString::number(cancelled));
+    check("the posts can be downloaded again", manager.stateOf(post(4, true)) == DownloadManager::State::Missing
+              && manager.stateOf(post(15, true)) == DownloadManager::State::Missing
+              && manager.stateOf(post(2, false)) == DownloadManager::State::Saved);
+    spinFor(1800);
+    check("no failure is reported", finished == 2, QString::number(finished));
+    equal("finished files stay, unfinished ones leave nothing",
+          QDir(dir.path()).entryList(QDir::Files | QDir::Hidden, QDir::Name).join(QLatin1Char(',')),
+          QStringLiteral("Test_1.png,Test_2.png,Test_3.png"));
+
+    manager.download(post(4, false));
+    waitFor(5000, [&]() { return finished == 3; });
+    check("a cancelled file downloads after all", QFile::exists(dir.filePath(QStringLiteral("Test_4.png")))
+              && manager.runningCount() == 0);
+}
+
+// Cancelling at the worst moments.
+void testDownloadAbuse()
+{
+    begin("Downloads: cancelled, restarted and dropped at bad moments");
+    QTemporaryDir dir;
+    RouteServer server([](const QString &path, const QUrlQuery &) {
+        RouteServer::Answer answer;
+        answer.status = 200;
+        answer.type = "image/png";
+        answer.body = QByteArray(200000, 'x');
+        answer.delayMs = path.startsWith(QStringLiteral("/slow")) ? 400 : 0;
+        return answer;
+    });
+    const auto post = [&server](int id, bool slow) {
+        Post p;
+        p.id = QString::number(id);
+        p.sourceName = QStringLiteral("Test");
+        p.fileUrl = server.base() + (slow ? QStringLiteral("/slow/") : QStringLiteral("/fast/")) + p.id
+            + QStringLiteral(".png");
+        return p;
+    };
+    const auto files = [&dir]() { return QDir(dir.path()).entryList(QDir::Files | QDir::Hidden, QDir::Name); };
+
+    {
+        // A slot that asks for the same posts again, and cancels again.
+        DownloadManager manager(nullptr);
+        manager.setDownloadDir(dir.path());
+        int finished = 0;
+        int rounds = 0;
+        QObject::connect(&manager, &DownloadManager::downloadFinished, [&]() { ++finished; });
+        QObject::connect(&manager, &DownloadManager::cancelled, [&]() {
+            if (++rounds > 3)
+                return;
+            for (int id = 1; id <= 20; ++id)
+                manager.download(post(id, true));
+            if (rounds < 3)
+                manager.cancelAll();
+        });
+        for (int id = 1; id <= 20; ++id)
+            manager.download(post(id, true));
+        spinFor(60);
+        manager.cancelAll();
+        check("asked for again from inside the cancelling", manager.runningCount() == DownloadManager::kMaxParallel
+                  && manager.queuedCount() == 14, QStringLiteral("%1 %2").arg(manager.runningCount()).arg(manager.queuedCount()));
+        waitFor(15000, [&]() { return finished == 20; });
+        spinFor(100);
+        check("all twenty arrive, each once", finished == 20 && files().size() == 20 && manager.runningCount() == 0,
+              QStringLiteral("%1 %2").arg(finished).arg(files().size()));
+
+        // Every stateChanged cancels: also the one sent while queueing.
+        const auto connection = QObject::connect(&manager, &DownloadManager::stateChanged, [&]() { manager.cancelAll(); });
+        for (int id = 100; id < 110; ++id)
+            manager.download(post(id, false));
+        spinFor(200);
+        QObject::disconnect(connection);
+        check("cancelled the moment it is queued", manager.runningCount() == 0 && manager.queuedCount() == 0
+                  && files().size() == 20, QString::number(files().size()));
+
+        // Thousands waiting.
+        QElapsedTimer clock;
+        clock.start();
+        for (int id = 1000; id < 6000; ++id)
+            manager.download(post(id, true));
+        manager.cancelAll();
+        check("five thousand queued and cancelled", manager.runningCount() == 0 && manager.queuedCount() == 0
+                  && files().size() == 20, QString::number(clock.elapsed()));
+
+        // A folder that turns into a file under a running batch.
+        int failures = 0;
+        QObject::connect(&manager, &DownloadManager::downloadFinished, [&](const QString &, bool ok) { failures += !ok; });
+        QStringList progress;
+        QObject::connect(&manager, &DownloadManager::progressChanged, [&](int done, int total) {
+            progress << QStringLiteral("%1/%2").arg(done).arg(total);
+        });
+        const QString gone = dir.filePath(QStringLiteral("gone"));
+        manager.setDownloadDir(gone);
+        for (int id = 1; id <= 12; ++id)
+            manager.download(post(id, true));
+        QDir(gone).removeRecursively();
+        writeFile(gone, "in the way");
+        waitFor(8000, [&]() { return failures == 12; });
+        check("a folder gone under a batch: every file fails, the count ends", failures == 12
+                  && manager.runningCount() == 0 && progress.last() == QStringLiteral("0/0"),
+              QStringLiteral("%1 %2").arg(failures).arg(progress.last()));
+        QFile::remove(gone);
+    }
+
+    // Closing the program in the middle.
+    const int before = int(files().size());
+    {
+        DownloadManager manager(nullptr);
+        manager.setDownloadDir(dir.path());
+        for (int id = 200; id < 220; ++id)
+            manager.download(post(id, true));
+        spinFor(200);
+    }
+    spinFor(600);
+    check("a program closed in the middle leaves no half files", files().size() == before,
+          files().join(QLatin1Char(' ')));
+}
+
+// Clicks and the menu on the tags of the details panel.
+void testTagLinks()
+{
+    begin("Details panel: tags as links");
+    const QString odd = QStringLiteral("a\"b&c%25:<d>");
+    Post post;
+    post.id = QStringLiteral("1");
+    post.sourceName = QStringLiteral("Links");
+    post.tags = {odd, QStringLiteral("second")};
+    DetailsPanel panel;
+    panel.resize(300, 600);
+    panel.showPost(post, QPixmap());
+    panel.show();
+    spinFor(50);
+    QStringList asked;
+    QObject::connect(&panel, &DetailsPanel::tagActionRequested, [&](const QString &tag, DetailsPanel::TagAction action) {
+        asked << QString::number(int(action)) + QLatin1Char(' ') + tag;
+    });
+    auto *label = panel.findChild<QLabel *>(QStringLiteral("detailsTagsLabel"));
+    if (!label) {
+        check("the tags are found", false);
+        return;
+    }
+    const auto mouse = [label](QEvent::Type type, const QPoint &pos, Qt::MouseButton button, Qt::MouseButtons buttons) {
+        QMouseEvent event(type, pos, label->mapToGlobal(pos), button, buttons, Qt::NoModifier);
+        QApplication::sendEvent(label, &event);
+    };
+    const QPoint onFirst(8, label->fontMetrics().height() / 2);
+    mouse(QEvent::MouseMove, onFirst, Qt::NoButton, Qt::NoButton);
+    mouse(QEvent::MouseButtonPress, onFirst, Qt::LeftButton, Qt::LeftButton);
+    mouse(QEvent::MouseButtonRelease, onFirst, Qt::LeftButton, Qt::NoButton);
+    equal("a click searches for the tag, odd characters and all", asked.join(QLatin1Char('|')),
+          QStringLiteral("0 ") + odd);
+
+    QStringList entries;
+    const auto pick = [&](int number) {
+        QTimer::singleShot(50, [&entries, number]() {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            QList<QAction *> actions = menu->actions();
+            actions.removeIf([](const QAction *action) { return action->isSeparator(); });
+            entries.clear();
+            for (const QAction *action : std::as_const(actions))
+                entries << action->text();
+            menu->setActiveAction(actions.value(number));
+            QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QApplication::sendEvent(menu, &press);
+        });
+        QContextMenuEvent event(QContextMenuEvent::Mouse, onFirst, label->mapToGlobal(onFirst));
+        QApplication::sendEvent(label, &event);
+    };
+    asked.clear();
+    for (int number = 0; number < 4; ++number)
+        pick(number);
+    equal("the menu's four ways to use it", asked.join(QLatin1Char('|')),
+          QStringLiteral("0 %1|1 %1|2 %1|3 %1").arg(odd));
+    check("an \"&\" in a tag is no shortcut", entries.value(0).contains(QStringLiteral("b&&c")), entries.value(0));
+    pick(4);
+    equal("the tag copied", QGuiApplication::clipboard()->text(), odd);
+
+    // The next post has the same tag in the same place, and the mouse did
+    // not move: arrow keys in the viewer do that.
+    const auto menuHere = [&]() {
+        QStringList seen;
+        QTimer::singleShot(50, [&seen]() {
+            if (auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget())) {
+                for (const QAction *action : menu->actions())
+                    seen << action->text();
+                menu->close();
+            }
+        });
+        QContextMenuEvent event(QContextMenuEvent::Mouse, onFirst, label->mapToGlobal(onFirst));
+        QApplication::sendEvent(label, &event);
+        spinFor(80);
+        return seen;
+    };
+    Post following = post;
+    following.id = QStringLiteral("2");
+    panel.showPost(following, QPixmap());
+    check("the menu works on the next post without moving the mouse", menuHere().value(0).contains(QStringLiteral("b&&c")),
+          menuHere().join(QLatin1Char('|')));
+    following.tags = {QStringLiteral("another_tag")};
+    panel.showPost(following, QPixmap());
+    check("and names the tag that is there now", menuHere().value(0).contains(QStringLiteral("another_tag")),
+          menuHere().join(QLatin1Char('|')));
+
+    // Hostile tags: none may become markup or another link.
+    following.tags = {QStringLiteral("\"><img src=x>"), QStringLiteral("<a href='http://evil'>x</a>"), QStringLiteral("%00%41"),
+                      QStringLiteral("\u202Etxet"), QString(20000, QLatin1Char('w')), QStringLiteral(""), QStringLiteral("a\nb")};
+    panel.showPost(following, QPixmap());
+    QTextDocument document;
+    document.setHtml(label->text());
+    QStringList links;
+    for (QTextBlock block = document.begin(); block.isValid(); block = block.next()) {
+        for (auto it = block.begin(); !it.atEnd(); ++it) {
+            const QString link = it.fragment().charFormat().anchorHref();
+            if (!link.isEmpty() && (links.isEmpty() || links.last() != link))
+                links << link;
+        }
+    }
+    bool harmless = !links.isEmpty();
+    for (const QString &link : std::as_const(links))
+        harmless = harmless && link.startsWith(QStringLiteral("tag:")) && following.tags.contains(DetailsPanel::tagFromLink(link));
+    check("hostile tags stay text", harmless && !label->text().contains(QStringLiteral("<img")), links.join(QLatin1Char('|')).left(200));
+    panel.showPost(post, QPixmap());
+
+    // Another palette: the plain tags are in its text colour.
+    QPalette palette = panel.palette();
+    palette.setColor(QPalette::WindowText, QColor(0x12, 0x34, 0x56));
+    panel.setPalette(palette);
+    check("a new theme recolours them", label->text().contains(QStringLiteral("#123456")), label->text());
+}
+
 void testLibraryFolders()
 {
     begin("Library tab: folders beside the grid, the filter, paging and the viewer");
@@ -3298,6 +3619,44 @@ void testLibraryFolders()
     equal("an unfinished tag matches by its beginning", shown(), QStringLiteral("3,2,1"));
     type(QStringLiteral("cat sun"));
     equal("the finished ones match whole", shown(), QStringLiteral("3,2"));
+
+    // --- Tags picked in the details panel, and tags to leave out.
+    tab.searchTag(QStringLiteral("cat"));
+    equal("a picked tag alone", shown(), QStringLiteral("3,2"));
+    tab.addTagToSearch(QStringLiteral("sun_hat"), true);
+    check("a tag left out", shown() == QStringLiteral("2") && filter->text() == QStringLiteral("cat -sun_hat"),
+          shown() + QLatin1Char(' ') + filter->text());
+    type(QStringLiteral("cat -"));
+    equal("nor does a lone minus empty the grid", shown(), QStringLiteral("3,2"));
+    type(QStringLiteral("cat -sun"));
+    equal("one still being typed leaves nothing out", shown(), QStringLiteral("3,2"));
+    type(QStringLiteral("cat -sunset"));
+    equal("until it is whole", shown(), QStringLiteral("3"));
+
+    // --- Pictures on their way to another program.
+    tab.searchTag(QStringLiteral("sunset"));
+    view->clearSelection();
+    check("nothing picked, nothing to drag", tab.selectedFiles() == nullptr);
+    view->selectAll();
+    const std::unique_ptr<QMimeData> files(tab.selectedFiles());
+    check("the picked files, as copies of what is on disk", files && files->urls().size() == 2
+              && files->urls().value(0).toLocalFile() == root.filePath(QStringLiteral("cats/2.png")),
+          files ? files->text() : QString());
+    waitFor(3000, [&]() { return !tab.browseModel()->thumbnailAt(0).isNull(); });
+    const QRect cell = view->visualRect(tab.browseModel()->index(0, 0));
+    const auto press = [&](const QPoint &pos) {
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent event(type, pos, view->viewport()->mapToGlobal(pos), Qt::LeftButton,
+                              type == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(view->viewport(), &event);
+        }
+        return view->dragEnabled();
+    };
+    check("the posts may leave the grid",
+          tab.browseModel()->index(0, 0).flags().testFlag(Qt::ItemIsDragEnabled));
+    check("a drag starts on a picture, not beside it", press(cell.center()) && !press(cell.topLeft() + QPoint(1, 1)));
+    tab.searchTag(QString());
+
     type(QStringLiteral("cat "));
     equal("a space finishes a tag", shown(), QStringLiteral("3,2"));
     type(QStringLiteral("cat"));
@@ -3955,6 +4314,12 @@ void testViewerNavigation()
         previous->click();
         check("the button is about the picture shown", download->text() == QStringLiteral("Pobierz"), download->text());
 
+        // --- Cancelled from the main window while the viewer is open.
+        download->click();
+        check("under way again", download->text() == QStringLiteral("Pobieranie..."), download->text());
+        downloads.cancelAll();
+        check("cancelled: the button offers it again", download->text() == QStringLiteral("Pobierz"), download->text());
+
         // --- Several picked posts stay picked.
         view->selectAll();
         previous->click();
@@ -3969,6 +4334,37 @@ void testViewerNavigation()
                   && before.startsWith(viewer->windowTitle()), viewer->windowTitle());
         next->click();
         delete viewer;
+
+        // --- The marks on posts that are downloaded already (6 is).
+        const auto marks = [model]() {
+            QString out;
+            for (int row = 0; row < model->rowCount(); ++row)
+                out += QString::number(model->index(row, 0).data(GalleryModel::DownloadMarkRole).toInt());
+            return out;
+        };
+        equal("no file, no mark", marks(), QStringLiteral("111"));
+        downloads.download(model->postAt(0));
+        equal("marked while on its way", marks(), QStringLiteral("211"));
+        waitFor(8000, [&]() { return downloads.stateOf(model->postAt(0)) == DownloadManager::State::Saved; });
+        equal("marked once saved", marks(), QStringLiteral("311"));
+        searchButton->click();
+        waitFor(8000, idle);
+        equal("and in the next search", marks(), QStringLiteral("311"));
+        QFile::remove(folder.filePath(QStringLiteral("Walk_1.png")));
+        tab.hide();
+        tab.show();
+        spinFor(50);
+        equal("deleted meanwhile: no mark", marks(), QStringLiteral("111"));
+
+        // --- Tags picked in the details panel.
+        auto *tagsField = tab.findChild<TagLineEdit *>();
+        tab.searchTag(QStringLiteral("tag_a"));
+        waitFor(8000, idle);
+        tab.addTagToSearch(QStringLiteral("tag_b"), true);
+        waitFor(8000, idle);
+        check("they are searched for", tagsField->text() == QStringLiteral("tag_a -tag_b")
+                  && std::any_of(site.rawRequests.cbegin(), site.rawRequests.cend(),
+                                 [](const QByteArray &request) { return request.contains("-tag_b"); }), tagsField->text());
     }
 
     // --- The details panel in a low window.
@@ -4153,8 +4549,8 @@ void testTagCategories()
     // In colour, grouped: artist, copyright, character first, meta last.
     Post shown = fromDanbooru.value(0);
     shown.tags.append(QStringLiteral("<b>"));
-    const QString light = DetailsPanel::tagsHtml(shown, false);
-    const QString dark = DetailsPanel::tagsHtml(shown, true);
+    const QString light = DetailsPanel::tagsHtml(shown, false, Qt::black);
+    const QString dark = DetailsPanel::tagsHtml(shown, true, Qt::white);
     check("grouped by kind", light.indexOf(QStringLiteral("obscuremisty")) < light.indexOf(QStringLiteral("bocchi"))
                                  && light.indexOf(QStringLiteral("bocchi")) < light.indexOf(QStringLiteral("kita_ikuyo"))
                                  && light.indexOf(QStringLiteral("kita_ikuyo")) < light.indexOf(QStringLiteral("1girl"))
@@ -4165,7 +4561,9 @@ void testTagCategories()
     check("a tag is text, not markup", light.contains(QStringLiteral("&lt;b&gt;")) && !light.contains(QStringLiteral("<b>")));
     Post plain = fromPhilomena.value(0);
     plain.tagCategories.clear();
-    equal("without kinds: the tags as they were", DetailsPanel::tagsHtml(plain, false),
+    QTextDocument plainText;
+    plainText.setHtml(DetailsPanel::tagsHtml(plain, false, Qt::black));
+    equal("without kinds: the tags as they were", plainText.toPlainText(),
           QStringLiteral("safe, artist:someone, oc:minty, pegasus"));
 
     // The library keeps the kinds, and a later download without them does
@@ -4919,6 +5317,9 @@ int main(int argc, char **argv)
     testSourceManager();
     testThumbnailCancel();
     testDownloads();
+    testCancelDownloads();
+    testDownloadAbuse();
+    testTagLinks();
     testShimmieSource();
     testDownloadExtensionHint();
     testDetectorAddresses();

@@ -121,6 +121,16 @@ QStringList checkedSources(const QScrollArea *area)
     return names;
 }
 
+GalleryModel::DownloadMark downloadMark(DownloadManager::State state)
+{
+    switch (state) {
+    case DownloadManager::State::Running: return GalleryModel::DownloadMark::Running;
+    case DownloadManager::State::Saved: return GalleryModel::DownloadMark::Saved;
+    case DownloadManager::State::Missing: break;
+    }
+    return GalleryModel::DownloadMark::None;
+}
+
 } // namespace
 
 SearchTab::SearchTab(SourceManager &sourceManager, LibraryDatabase *library,
@@ -158,6 +168,10 @@ SearchTab::SearchTab(SourceManager &sourceManager, LibraryDatabase *library,
     connect(m_autoscrollCheck, &QCheckBox::toggled, this, &SearchTab::toggleAutoscroll);
     connect(m_infiniteScrollCheck, &QCheckBox::toggled, this, &SearchTab::updatePagingControlsEnabled);
     connect(m_downloadButton, &QPushButton::clicked, this, &SearchTab::downloadSelected);
+    connect(m_downloadManager, &DownloadManager::stateChanged, this,
+            [this](const Post &post, DownloadManager::State state) {
+                m_model->setDownloadMark(post, downloadMark(state));
+            });
 
     connect(m_galleryView->verticalScrollBar(), &QScrollBar::valueChanged,
             this, &SearchTab::requestVisibleThumbnails);
@@ -820,6 +834,12 @@ void SearchTab::startNewSearch()
     if (m_selectedMergeSources.isEmpty())
         return;
 
+    // Suggestions still on their way would open over the results.
+    m_tagSuggestTimer->stop();
+    if (QNetworkReply *late = std::exchange(m_tagSuggestReply, nullptr))
+        late->abort();
+    m_tagCompleter->popup()->hide();
+
     // issueSearchRequest() drops the previous round's replies and thumbnails.
     m_currentTags = m_tagsEdit->text().trimmed();
     issueSearchRequest(1, /*append=*/false);
@@ -1157,6 +1177,24 @@ void SearchTab::requestVisibleThumbnails()
 {
     GalleryView::requestVisibleRows(m_galleryView, m_model, m_thumbnailLoader);
     m_animations->refresh();
+    markVisibleDownloads();
+}
+
+void SearchTab::markVisibleDownloads()
+{
+    for (const int row : GalleryView::visibleRows(m_galleryView, m_model)) {
+        const QVariant mark = m_model->index(row).data(GalleryModel::DownloadMarkRole);
+        if (GalleryModel::DownloadMark(mark.toInt()) == GalleryModel::DownloadMark::Unknown)
+            m_model->setDownloadMark(row, downloadMark(m_downloadManager->stateOf(m_model->postAt(row))));
+    }
+}
+
+void SearchTab::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    m_model->forgetDownloadMarks();
+    // Queued: the grid is laid out after this.
+    QTimer::singleShot(0, this, &SearchTab::markVisibleDownloads);
 }
 
 void SearchTab::setAnimatedThumbnails(bool enabled)
@@ -1345,6 +1383,18 @@ void SearchTab::onGalleryClicked(const QModelIndex &index)
 void SearchTab::showRow(int row)
 {
     onGalleryClicked(m_model->index(row, 0));
+}
+
+void SearchTab::searchTag(const QString &tag)
+{
+    m_tagsEdit->clearSuggestion();
+    m_tagsEdit->setText(tag);
+    startNewSearch();
+}
+
+void SearchTab::addTagToSearch(const QString &tag, bool exclude)
+{
+    searchTag(TagLineEdit::withTag(m_tagsEdit->text(), tag, exclude));
 }
 
 bool SearchTab::canLoadMoreRows() const

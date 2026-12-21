@@ -30,6 +30,10 @@ public:
     // tells ViewerNavigation::loadingFinished(), with or without new rows.
     virtual bool canLoadMoreRows() const = 0;
     virtual void loadMoreRows() = 0;
+    // Tags picked in the details panel: look for this one alone, or add it
+    // to the search on screen (exclude: as "-tag").
+    virtual void searchTag(const QString &tag) = 0;
+    virtual void addTagToSearch(const QString &tag, bool exclude) = 0;
 };
 
 // Walks an open viewer through the grid its post was opened from, in the

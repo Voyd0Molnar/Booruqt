@@ -11,7 +11,9 @@
 #include <QPixmap>
 #include "Post.h"
 
+class QColor;
 class QLabel;
+class QPoint;
 class QPushButton;
 class PreviewLabel;
 
@@ -34,15 +36,29 @@ public:
     void clear();
 
     // The tags as rich text: grouped by kind (artist, copyright, character,
-    // species, general, meta, lore), each kind but general in its colour.
-    static QString tagsHtml(const Post &post, bool darkBackground);
+    // species, general, meta, lore), each kind but general in its colour and
+    // those in the text's. Each is a link; tagFromLink() reads its target.
+    static QString tagsHtml(const Post &post, bool darkBackground, const QColor &text);
+    static QString tagFromLink(const QString &link);
+
+    // What a click on a tag (Search) or its menu asks for.
+    enum class TagAction { Search, Add, Exclude, Blacklist };
 
 signals:
     void zoomRequested(Post post);
     void downloadRequested(Post post);
+    void tagActionRequested(const QString &tag, DetailsPanel::TagAction action);
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    // The tags' colours are part of their text.
+    void changeEvent(QEvent *event) override;
 
 private:
     void showTags();
+    // The tag at this point of the label, or an empty string.
+    QString tagAt(const QPoint &pos);
+    void showTagMenu(const QString &tag, const QPoint &globalPos);
     bool isShown(const Post &post) const;
 
     PreviewLabel *m_previewLabel;
@@ -55,4 +71,6 @@ private:
 
     Post m_currentPost;
     bool m_hasPost = false;
+    // What the label said last about the link under the mouse; see tagAt().
+    QString m_hoveredTag;
 };

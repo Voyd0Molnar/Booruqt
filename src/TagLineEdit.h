@@ -31,6 +31,9 @@ public:
     // Replaces that tag with the chosen one and leaves a trailing space.
     void acceptCompletion(const QString &tag);
 
+    // The query with the tag in it, or with "-tag"; the other of the two goes.
+    static QString withTag(const QString &query, const QString &tag, bool exclude);
+
 protected:
     void paintEvent(QPaintEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;

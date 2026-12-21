@@ -270,6 +270,26 @@
         <source>Strona posta</source>
         <translation>投稿ページ</translation>
     </message>
+    <message>
+        <source>Szukaj &quot;%1&quot;</source>
+        <translation>「%1」を検索</translation>
+    </message>
+    <message>
+        <source>Dodaj do wyszukiwania</source>
+        <translation>検索に追加</translation>
+    </message>
+    <message>
+        <source>Wyklucz z wyszukiwania</source>
+        <translation>検索から除外</translation>
+    </message>
+    <message>
+        <source>Dodaj do czarnej listy</source>
+        <translation>ブラックリストに追加</translation>
+    </message>
+    <message>
+        <source>Kopiuj tag</source>
+        <translation>タグをコピー</translation>
+    </message>
 </context>
 <context>
     <name>DownloadManager</name>
@@ -1033,6 +1053,26 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     <message>
         <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
         <translation>各ソースに general/safe 評価の投稿だけを求め、評価のない投稿を含め残りを非表示にします</translation>
+    </message>
+    <message>
+        <source>Anulowano pobieranie, pominięte pliki: %1</source>
+        <translation>ダウンロードを中止しました。スキップしたファイル: %1</translation>
+    </message>
+    <message>
+        <source>Anuluj</source>
+        <translation>中止</translation>
+    </message>
+    <message>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>ダウンロードを止めます。保存済みのファイルは残ります。</translation>
+    </message>
+    <message>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>ダウンロード中: %1 / %2</translation>
+    </message>
+    <message>
+        <source>Dodano &quot;%1&quot; do czarnej listy.</source>
+        <translation>「%1」をブラックリストに追加しました。</translation>
     </message>
 </context>
 <context>

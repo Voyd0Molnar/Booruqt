@@ -270,6 +270,26 @@
         <source>Strona posta</source>
         <translation>帖子页面</translation>
     </message>
+    <message>
+        <source>Szukaj &quot;%1&quot;</source>
+        <translation>搜索“%1”</translation>
+    </message>
+    <message>
+        <source>Dodaj do wyszukiwania</source>
+        <translation>添加到搜索</translation>
+    </message>
+    <message>
+        <source>Wyklucz z wyszukiwania</source>
+        <translation>从搜索中排除</translation>
+    </message>
+    <message>
+        <source>Dodaj do czarnej listy</source>
+        <translation>加入黑名单</translation>
+    </message>
+    <message>
+        <source>Kopiuj tag</source>
+        <translation>复制标签</translation>
+    </message>
 </context>
 <context>
     <name>DownloadManager</name>
@@ -1033,6 +1053,26 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     <message>
         <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
         <translation>只向每个来源请求分级为 general/safe 的帖子，并隐藏其余帖子，包括没有分级的帖子</translation>
+    </message>
+    <message>
+        <source>Anulowano pobieranie, pominięte pliki: %1</source>
+        <translation>已取消下载，跳过的文件：%1</translation>
+    </message>
+    <message>
+        <source>Anuluj</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>停止下载。已保存的文件会保留。</translation>
+    </message>
+    <message>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>正在下载：%1 / %2</translation>
+    </message>
+    <message>
+        <source>Dodano &quot;%1&quot; do czarnej listy.</source>
+        <translation>已将“%1”加入黑名单。</translation>
     </message>
 </context>
 <context>

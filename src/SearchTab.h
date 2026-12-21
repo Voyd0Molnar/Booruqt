@@ -61,6 +61,8 @@ public:
     void showRow(int row) override;
     bool canLoadMoreRows() const override;
     void loadMoreRows() override;
+    void searchTag(const QString &tag) override;
+    void addTagToSearch(const QString &tag, bool exclude) override;
 
     // Selects the saved startup sources and runs the first search. On the
     // first run it asks for them in the welcome dialog instead.
@@ -97,6 +99,8 @@ signals:
 protected:
     // Lets Enter start a search instead of being eaten by the suggestion list.
     bool eventFilter(QObject *watched, QEvent *event) override;
+    // Files may have been deleted in the library meanwhile.
+    void showEvent(QShowEvent *event) override;
 
 private slots:
     void requestTagCategories(int row);
@@ -144,6 +148,8 @@ private:
     void populateSourceCombo(const QString &selectName = {});
     void updateSourceSelectionUi();
     void updateDownloadButtonLabel();
+    // Looks up which posts in view are downloaded already.
+    void markVisibleDownloads();
     // Page controls make no sense while the view keeps appending.
     void updatePagingControlsEnabled();
     void runStartupSourcesDialog(bool firstRun);

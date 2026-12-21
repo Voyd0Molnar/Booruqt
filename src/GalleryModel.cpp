@@ -38,9 +38,17 @@ QVariant GalleryModel::data(const QModelIndex &index, int role) const
         return m_thumbnails.value(index.row());
     case ThumbnailRequestedRole:
         return m_requested.value(index.row());
+    case DownloadMarkRole:
+        return int(m_marks.value(index.row()));
     default:
         return {};
     }
+}
+
+Qt::ItemFlags GalleryModel::flags(const QModelIndex &index) const
+{
+    const Qt::ItemFlags flags = QAbstractListModel::flags(index);
+    return m_draggable && index.isValid() ? flags | Qt::ItemIsDragEnabled : flags;
 }
 
 QPixmap GalleryModel::thumbnailAt(int row) const
@@ -56,6 +64,7 @@ void GalleryModel::clear()
     m_posts.clear();
     m_thumbnails.clear();
     m_requested.clear();
+    m_marks.clear();
     endResetModel();
 }
 
@@ -69,6 +78,7 @@ void GalleryModel::appendPosts(const QVector<Post> &posts)
     m_posts += posts;
     m_thumbnails.resize(m_posts.size());
     m_requested.resize(m_posts.size());
+    m_marks.resize(m_posts.size());
     endInsertRows();
 }
 
@@ -97,6 +107,30 @@ void GalleryModel::setPostTagCategories(int row, const QHash<QString, QString> &
     m_posts[row].tagCategories = categories;
 }
 
+void GalleryModel::setDownloadMark(int row, DownloadMark mark)
+{
+    if (row < 0 || row >= m_marks.size() || m_marks.at(row) == mark)
+        return;
+    m_marks[row] = mark;
+    const QModelIndex changed = index(row);
+    emit dataChanged(changed, changed, {DownloadMarkRole});
+}
+
+void GalleryModel::setDownloadMark(const Post &post, DownloadMark mark)
+{
+    for (int row = 0; row < m_posts.size(); ++row) {
+        if (m_posts.at(row).id == post.id && m_posts.at(row).sourceName == post.sourceName)
+            setDownloadMark(row, mark);
+    }
+}
+
+void GalleryModel::forgetDownloadMarks()
+{
+    // Without dataChanged(): the old marks stay on screen until the rows in
+    // view are looked up again, which follows at once.
+    m_marks.fill(DownloadMark::Unknown);
+}
+
 void GalleryModel::markThumbnailRequested(int row)
 {
     if (row < 0 || row >= m_requested.size())
@@ -115,6 +149,7 @@ void GalleryModel::removeRows(const QList<int> &rows)
         m_posts.removeAt(row);
         m_thumbnails.removeAt(row);
         m_requested.removeAt(row);
+        m_marks.removeAt(row);
         endRemoveRows();
     }
 }

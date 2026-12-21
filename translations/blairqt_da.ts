@@ -270,6 +270,26 @@
         <source>Strona posta</source>
         <translation>Opslagsside</translation>
     </message>
+    <message>
+        <source>Szukaj &quot;%1&quot;</source>
+        <translation>Søg efter &quot;%1&quot;</translation>
+    </message>
+    <message>
+        <source>Dodaj do wyszukiwania</source>
+        <translation>Føj til søgningen</translation>
+    </message>
+    <message>
+        <source>Wyklucz z wyszukiwania</source>
+        <translation>Udeluk fra søgningen</translation>
+    </message>
+    <message>
+        <source>Dodaj do czarnej listy</source>
+        <translation>Føj til bloklisten</translation>
+    </message>
+    <message>
+        <source>Kopiuj tag</source>
+        <translation>Kopiér tag</translation>
+    </message>
 </context>
 <context>
     <name>DownloadManager</name>
@@ -1033,6 +1053,26 @@ Nej - filerne bliver liggende og vises kun under &quot;(alle mapper)&quot;.</tra
     <message>
         <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
         <translation>Beder hver kilde kun om opslag vurderet general/safe og skjuler resten, også opslag uden vurdering</translation>
+    </message>
+    <message>
+        <source>Anulowano pobieranie, pominięte pliki: %1</source>
+        <translation>Download annulleret, filer sprunget over: %1</translation>
+    </message>
+    <message>
+        <source>Anuluj</source>
+        <translation>Annuller</translation>
+    </message>
+    <message>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>Stopper hentningen. Filer, der allerede er gemt, bliver.</translation>
+    </message>
+    <message>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>Henter: %1 af %2</translation>
+    </message>
+    <message>
+        <source>Dodano &quot;%1&quot; do czarnej listy.</source>
+        <translation>Tilføjede &quot;%1&quot; til bloklisten.</translation>
     </message>
 </context>
 <context>

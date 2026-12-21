@@ -57,6 +57,8 @@
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSettings>
+#include <QDrag>
+#include <QMouseEvent>
 #include <QShortcut>
 #include <QShowEvent>
 #include <QSignalBlocker>
@@ -126,6 +128,30 @@ bool moveFile(const QString &from, const QString &to)
     }
     return false;
 }
+
+// A grid whose pictures can be dragged into other programs. They get copies:
+// moving the file out would leave the library with an entry for nothing.
+class DragOutView : public QListView {
+public:
+    DragOutView(const LibraryTab *tab, QWidget *parent) : QListView(parent), m_tab(tab) {}
+
+protected:
+    void startDrag(Qt::DropActions) override
+    {
+        QMimeData *files = m_tab->selectedFiles();
+        if (!files)
+            return;
+        auto *drag = new QDrag(this);
+        drag->setMimeData(files);
+        const QPixmap picture = currentIndex().data(GalleryModel::ThumbnailRole).value<QPixmap>();
+        if (!picture.isNull())
+            drag->setPixmap(picture.scaled(96, 96, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+        drag->exec(Qt::CopyAction);
+    }
+
+private:
+    const LibraryTab *m_tab;
+};
 
 } // namespace
 
@@ -306,8 +332,17 @@ bool LibraryTab::eventFilter(QObject *watched, QEvent *event)
             }
             return paths;
         };
+        // Dragging over the empty part of a cell still selects.
+        if (event->type() == QEvent::MouseButtonPress)
+            m_libraryView->setDragEnabled(
+                GalleryView::isOnPicture(m_libraryView, static_cast<QMouseEvent *>(event)->position().toPoint()));
         if (event->type() == QEvent::DragEnter || event->type() == QEvent::DragMove) {
             auto *drag = static_cast<QDragMoveEvent *>(event);
+            // Its own pictures on their way out: they are in the library.
+            if (drag->source() == m_libraryView) {
+                drag->ignore();
+                return true;
+            }
             if (!localPaths(drag->mimeData()).isEmpty()) {
                 drag->setDropAction(Qt::CopyAction);
                 drag->accept();
@@ -343,9 +378,40 @@ bool LibraryTab::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
+QMimeData *LibraryTab::selectedFiles() const
+{
+    QModelIndexList selected = m_libraryView->selectionModel()->selectedIndexes();
+    std::sort(selected.begin(), selected.end());
+    QList<QUrl> urls;
+    for (const QModelIndex &index : std::as_const(selected)) {
+        const QString path = m_libraryModel->postAt(index.row()).localFilePath;
+        if (QFile::exists(path))
+            urls.append(QUrl::fromLocalFile(path));
+    }
+    if (urls.isEmpty())
+        return nullptr;
+    auto *files = new QMimeData;
+    files->setUrls(urls);
+    return files;
+}
+
+void LibraryTab::searchTag(const QString &tag)
+{
+    m_libraryTagsEdit->clearSuggestion();
+    m_libraryTagsEdit->setText(tag);
+    searchTypedTags();
+}
+
+void LibraryTab::addTagToSearch(const QString &tag, bool exclude)
+{
+    searchTag(TagLineEdit::withTag(m_libraryTagsEdit->text(), tag, exclude));
+}
+
 void LibraryTab::searchTypedTags()
 {
     m_libraryFilterTimer->stop();
+    // A suggestion arriving now would cover the results.
+    m_libraryTagSuggestTimer->stop();
     m_followTyping = false;
     searchLibrary();
 }
@@ -370,12 +436,19 @@ void LibraryTab::showLibraryTagSuggestions()
     const QString token = m_libraryTagsEdit->currentToken();
     if (token.size() < 2 || !m_library)
         return;
-    showTagSuggestions(m_libraryTagCompleter, m_library->suggestTags(token, 10), token);
+    QStringList tags = m_library->suggestTags(token, 10);
+    if (tags.isEmpty() && token.size() > 2 && token.startsWith(QLatin1Char('-'))) {
+        tags = m_library->suggestTags(token.mid(1), 10);
+        for (QString &tag : tags)
+            tag.prepend(QLatin1Char('-'));
+    }
+    showTagSuggestions(m_libraryTagCompleter, tags, token);
 }
 
 void LibraryTab::buildUi()
 {
     m_libraryModel = new GalleryModel(this);
+    m_libraryModel->setDraggable(true);
     // Library thumbnails are local files: nothing to cache.
     m_libraryThumbnailLoader = new ThumbnailLoader(this, /*useDiskCache=*/false);
 
@@ -431,7 +504,7 @@ void LibraryTab::buildUi()
     m_libraryFolderPane->setMinimumWidth(120);
     splitter->addWidget(m_libraryFolderPane);
 
-    m_libraryView = new QListView(splitter);
+    m_libraryView = new DragOutView(this, splitter);
     // The object names are for the tests, which find the widgets by them.
     m_libraryView->setObjectName(QStringLiteral("libraryView"));
     m_libraryView->setModel(m_libraryModel);
@@ -722,6 +795,10 @@ void LibraryTab::readTagFilter()
     if (end < 0)
         end = text.size();
     const QString word = text.mid(start, end - start);
+    // A tag to leave out counts once it is complete: hiding everything that
+    // begins with "-co" on the way to "-comic" would only flicker.
+    if (word.startsWith(QLatin1Char('-')))
+        return;
     m_tagFilter = QString(text.left(start) + text.mid(end)).simplified();
     if (word.size() > 1)
         m_tagPrefix = word;

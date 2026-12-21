@@ -16,6 +16,7 @@
 #include "Post.h"
 #include "SourceManager.h"
 #include "LibraryDatabase.h"
+#include "DetailsPanel.h"
 
 class QLabel;
 class QPlainTextEdit;
@@ -24,7 +25,7 @@ class QDockWidget;
 class QCloseEvent;
 class QAction;
 class DownloadManager;
-class DetailsPanel;
+class QTabWidget;
 class SearchTab;
 class LibraryTab;
 class BrowsableGallery;
@@ -68,6 +69,8 @@ private:
     // Connects a tab whose posts the details panel and the viewer show.
     template<typename Tab> void connectGallery(Tab *tab);
     void refreshDetailsDownloadText();
+    void onTagAction(const QString &tag, DetailsPanel::TagAction action);
+    void buildDownloadProgress();
     void saveWindowLayout();
 
     SourceManager m_sourceManager;
@@ -88,4 +91,6 @@ private:
     QDockWidget *m_detailsDock;
     // The grid that post was clicked in, where the viewer's arrows lead.
     BrowsableGallery *m_detailsGallery = nullptr;
+    QWidget *m_detailsTab = nullptr;
+    QTabWidget *m_tabs = nullptr;
 };

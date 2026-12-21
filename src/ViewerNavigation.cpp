@@ -23,6 +23,11 @@ ViewerNavigation::ViewerNavigation(ImageViewerDialog *viewer, const Post &post, 
         refreshDownloadButton();
     });
     connect(downloads, &DownloadManager::downloadFinished, this, &ViewerNavigation::refreshDownloadButton);
+    // Also when it is cancelled, or downloaded as one of many.
+    connect(downloads, &DownloadManager::stateChanged, this, [this](const Post &post) {
+        if (post.id == m_post.id)
+            refreshDownloadButton();
+    });
 
     if (m_gallery && m_index.isValid()) {
         connect(viewer, &ImageViewerDialog::previousRequested, this, [this]() { step(-1); });

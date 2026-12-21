@@ -22,6 +22,8 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 
+#include <utility>
+
 #ifdef Q_OS_WIN
 #define NOMINMAX // windows.h would otherwise define min()/max() macros
 #include <windows.h>
@@ -122,6 +124,7 @@ void DownloadManager::download(const Post &post)
         const QString knownPath = m_library->pathForPost(post.sourceName, post.id);
         if (!knownPath.isEmpty() && QFile::exists(knownPath)) {
             m_library->addOrUpdatePost(post, knownPath);
+            emit stateChanged(post, State::Saved);
             emit downloadFinished(knownPath, true, true, QString());
             return;
         }
@@ -148,6 +151,7 @@ void DownloadManager::download(const Post &post)
         // Already on disk - re-index it in case the DB predates it.
         if (m_library)
             m_library->addOrUpdatePost(post, path);
+        emit stateChanged(post, State::Saved);
         emit downloadFinished(path, true, true, QString());
         return;
     }
@@ -161,7 +165,49 @@ void DownloadManager::download(const Post &post)
 
     m_inFlight.insert(path);
     m_queue.append({post, path});
+    ++m_batchTotal;
+    emit stateChanged(post, State::Running);
+    emit progressChanged(m_batchDone, m_batchTotal);
     startQueued();
+}
+
+void DownloadManager::cancelAll()
+{
+    // Taken out first: abort() ends each reply right here, and what listens
+    // to the signals below must find nothing left to start.
+    const QList<Queued> waiting = std::exchange(m_queue, {});
+    const QHash<QNetworkReply *, Queued> running = std::exchange(m_replies, {});
+    for (const Queued &item : waiting)
+        m_inFlight.remove(item.path);
+    for (auto it = running.cbegin(); it != running.cend(); ++it) {
+        it.key()->abort();
+        m_inFlight.remove(it.value().path);
+        --m_running;
+    }
+    const int count = int(waiting.size() + running.size());
+    if (count == 0)
+        return;
+    NetworkLog::instance().log(QStringLiteral("  -> %1 download(s) cancelled").arg(count));
+    m_batchTotal = 0;
+    m_batchDone = 0;
+    for (const Queued &item : waiting)
+        emit stateChanged(item.post, State::Missing);
+    for (const Queued &item : running)
+        emit stateChanged(item.post, State::Missing);
+    emit progressChanged(0, 0);
+    emit cancelled(count);
+}
+
+void DownloadManager::finish(const Post &post, const QString &path, State state)
+{
+    m_inFlight.remove(path);
+    ++m_batchDone;
+    if (m_inFlight.isEmpty()) {
+        m_batchDone = 0;
+        m_batchTotal = 0;
+    }
+    emit stateChanged(post, state);
+    emit progressChanged(m_batchDone, m_batchTotal);
 }
 
 void DownloadManager::startQueued()
@@ -180,7 +226,7 @@ void DownloadManager::start(const Post &post, const QString &path)
     auto *file = new QSaveFile(path);
     if (!file->open(QIODevice::WriteOnly)) {
         delete file;
-        m_inFlight.remove(path);
+        finish(post, path, State::Missing);
         emit downloadFinished(QString(), false, false, tr("nie można zapisać %1").arg(path));
         return;
     }
@@ -195,6 +241,7 @@ void DownloadManager::start(const Post &post, const QString &path)
     QNetworkReply *reply = SiteAccess::get(m_manager, req);
     file->setParent(reply); // deleted together with the reply
     ++m_running;
+    m_replies.insert(reply, {post, path});
 
     // Written as it arrives, so a large video is never held in memory whole.
     connect(reply, &QNetworkReply::readyRead, reply, [reply, file]() {
@@ -208,13 +255,17 @@ void DownloadManager::start(const Post &post, const QString &path)
 
     connect(reply, &QNetworkReply::finished, this, [this, reply, file, path, post]() {
         reply->deleteLater();
-        m_inFlight.remove(path);
+        if (!m_replies.remove(reply)) {
+            file->cancelWriting(); // cancelAll() has settled everything else
+            return;
+        }
         // The slot goes to the next one in the queue, however this one ended.
         --m_running;
         startQueued();
 
         if (file->error() != QFileDevice::NoError) {
             NetworkLog::instance().log(QStringLiteral("  -> ERROR writing %1: %2").arg(path, file->errorString()));
+            finish(post, path, State::Missing);
             emit downloadFinished(QString(), false, false, tr("nie można zapisać %1").arg(path));
             return;
         }
@@ -225,6 +276,7 @@ void DownloadManager::start(const Post &post, const QString &path)
                 ? reply->errorString()
                 : tr("przekierowanie na inną stronę (%1) odrzucone").arg(QUrl(refused).host());
             NetworkLog::instance().log(QStringLiteral("  -> ERROR downloading: %1").arg(reason));
+            finish(post, path, State::Missing);
             emit downloadFinished(QString(), false, false, reason);
             return;
         }
@@ -235,6 +287,7 @@ void DownloadManager::start(const Post &post, const QString &path)
             file->cancelWriting();
             NetworkLog::instance().log(QStringLiteral("  -> REFUSED: %1 answered with a web page (%2)")
                 .arg(post.fileUrl, contentType));
+            finish(post, path, State::Missing);
             emit downloadFinished(QString(), false, false,
                 tr("serwer zwrócił stronę WWW zamiast pliku (Cloudflare albo wymagane logowanie?)"));
             return;
@@ -246,6 +299,7 @@ void DownloadManager::start(const Post &post, const QString &path)
             file->cancelWriting();
         if (!file->commit()) {
             NetworkLog::instance().log(QStringLiteral("  -> ERROR writing %1: %2").arg(path, file->errorString()));
+            finish(post, path, State::Missing);
             emit downloadFinished(QString(), false, false, tr("nie można zapisać %1").arg(path));
             return;
         }
@@ -257,6 +311,7 @@ void DownloadManager::start(const Post &post, const QString &path)
             m_library->addOrUpdatePost(post, path);
 
         NetworkLog::instance().log(QStringLiteral("  -> saved %1 (%2 bytes)").arg(path).arg(QFileInfo(path).size()));
+        finish(post, path, State::Saved);
         emit downloadFinished(path, true, false, QString());
     });
 }

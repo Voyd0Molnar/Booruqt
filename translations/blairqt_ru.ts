@@ -270,6 +270,26 @@
         <source>Strona posta</source>
         <translation>Страница поста</translation>
     </message>
+    <message>
+        <source>Szukaj &quot;%1&quot;</source>
+        <translation>Искать «%1»</translation>
+    </message>
+    <message>
+        <source>Dodaj do wyszukiwania</source>
+        <translation>Добавить к поиску</translation>
+    </message>
+    <message>
+        <source>Wyklucz z wyszukiwania</source>
+        <translation>Исключить из поиска</translation>
+    </message>
+    <message>
+        <source>Dodaj do czarnej listy</source>
+        <translation>Добавить в чёрный список</translation>
+    </message>
+    <message>
+        <source>Kopiuj tag</source>
+        <translation>Копировать тег</translation>
+    </message>
 </context>
 <context>
     <name>DownloadManager</name>
@@ -1033,6 +1053,26 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     <message>
         <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
         <translation>Запрашивает у каждого источника только посты с оценкой general/safe и скрывает остальные, включая посты без оценки</translation>
+    </message>
+    <message>
+        <source>Anulowano pobieranie, pominięte pliki: %1</source>
+        <translation>Загрузка отменена, пропущено файлов: %1</translation>
+    </message>
+    <message>
+        <source>Anuluj</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>Останавливает загрузку. Уже сохранённые файлы остаются.</translation>
+    </message>
+    <message>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>Загрузка: %1 из %2</translation>
+    </message>
+    <message>
+        <source>Dodano &quot;%1&quot; do czarnej listy.</source>
+        <translation>Тег &quot;%1&quot; добавлен в чёрный список.</translation>
     </message>
 </context>
 <context>

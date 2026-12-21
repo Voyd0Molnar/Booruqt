@@ -20,6 +20,38 @@ namespace {
 // The delegate draws the thumbnail inside this margin of its cell.
 constexpr int kCellMargin = 4;
 
+// Where a cell draws its thumbnail: as large as fits, centered.
+QRect pictureRect(const QRect &cell, const QSize &pixmapSize)
+{
+    const QRect target = cell.adjusted(kCellMargin, kCellMargin, -kCellMargin, -kCellMargin);
+    const QSize fitted = pixmapSize.scaled(target.size(), Qt::KeepAspectRatio);
+    return QRect(QPoint(target.x() + (target.width() - fitted.width()) / 2,
+                        target.y() + (target.height() - fitted.height()) / 2), fitted);
+}
+
+// The disc in the picture's corner: a tick on green for a file that is here,
+// an arrow for one on its way. The ring keeps it apart from any picture.
+void paintDownloadMark(QPainter *painter, const QRect &picture, const QPalette &palette, bool saved)
+{
+    const qreal side = qBound(16, picture.width() / 9, 24);
+    const QRectF disc(picture.right() - side - 3, picture.bottom() - side - 3, side, side);
+    painter->setPen(QPen(palette.color(QPalette::Base), 2));
+    painter->setBrush(saved ? QColor(0x2e, 0x8b, 0x57) : palette.color(QPalette::Button));
+    painter->drawEllipse(disc);
+
+    painter->setPen(QPen(saved ? QColor(Qt::white) : palette.color(QPalette::ButtonText), side / 9,
+                         Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    const auto at = [&disc](qreal x, qreal y) {
+        return QPointF(disc.x() + x * disc.width(), disc.y() + y * disc.height());
+    };
+    if (saved) {
+        painter->drawPolyline(QPolygonF({at(0.29, 0.52), at(0.44, 0.67), at(0.72, 0.36)}));
+    } else {
+        painter->drawLine(at(0.5, 0.26), at(0.5, 0.72));
+        painter->drawPolyline(QPolygonF({at(0.31, 0.53), at(0.5, 0.72), at(0.69, 0.53)}));
+    }
+}
+
 // Paints each cell as a fixed-size, letterboxed, centered thumbnail.
 class ThumbnailDelegate : public QStyledItemDelegate {
 public:
@@ -45,20 +77,20 @@ public:
 
         const QPixmap pixmap = index.data(GalleryModel::ThumbnailRole).value<QPixmap>();
         if (!pixmap.isNull()) {
-            const QRect target = cellRect.adjusted(kCellMargin, kCellMargin, -kCellMargin, -kCellMargin);
             // Thumbnails arrive at the size of the cell, so this is normally
             // a plain copy. Only between a change of the cell size and the
             // arrival of the re-decoded thumbnail is one stretched, and then
             // by the painter: no scaled copy is built on every repaint.
-            const QSize fitted = pixmap.size().scaled(target.size(), Qt::KeepAspectRatio);
-            const QPoint topLeft(target.x() + (target.width() - fitted.width()) / 2,
-                                  target.y() + (target.height() - fitted.height()) / 2);
-            if (fitted == pixmap.size()) {
-                painter->drawPixmap(topLeft, pixmap);
+            const QRect picture = pictureRect(cellRect, pixmap.size());
+            if (picture.size() == pixmap.size()) {
+                painter->drawPixmap(picture.topLeft(), pixmap);
             } else {
                 painter->setRenderHint(QPainter::SmoothPixmapTransform);
-                painter->drawPixmap(QRect(topLeft, fitted), pixmap);
+                painter->drawPixmap(picture, pixmap);
             }
+            const auto mark = GalleryModel::DownloadMark(index.data(GalleryModel::DownloadMarkRole).toInt());
+            if (mark == GalleryModel::DownloadMark::Running || mark == GalleryModel::DownloadMark::Saved)
+                paintDownloadMark(painter, picture, option.palette, mark == GalleryModel::DownloadMark::Saved);
         } else {
             painter->setPen(option.palette.color(QPalette::Disabled, QPalette::Text));
             painter->drawText(cellRect, Qt::AlignCenter, QCoreApplication::translate("GalleryView", "..."));
@@ -104,6 +136,13 @@ void setCellSize(QListView *view, const QSize &size)
     // to cast with.
     static_cast<ThumbnailDelegate *>(view->itemDelegate())->setCellSize(size);
     view->doItemsLayout();
+}
+
+bool isOnPicture(const QListView *view, const QPoint &pos)
+{
+    const QModelIndex index = view->indexAt(pos);
+    const QPixmap pixmap = index.data(GalleryModel::ThumbnailRole).value<QPixmap>();
+    return !pixmap.isNull() && pictureRect(view->visualRect(index), pixmap.size()).contains(pos);
 }
 
 // Rows are laid out in model order, so their tops never decrease going down

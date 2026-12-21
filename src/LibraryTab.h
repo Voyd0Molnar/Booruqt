@@ -32,6 +32,7 @@ class QCompleter;
 class QStringListModel;
 class QShowEvent;
 class QTimer;
+class QMimeData;
 class DownloadManager;
 class GalleryModel;
 class ThumbnailLoader;
@@ -53,9 +54,15 @@ public:
     void showRow(int row) override;
     bool canLoadMoreRows() const override;
     void loadMoreRows() override;
+    void searchTag(const QString &tag) override;
+    void addTagToSearch(const QString &tag, bool exclude) override;
 
     // Lists the folders and reads the first page of the library.
     void start();
+
+    // The files of the selected posts, as dragged to another program; null
+    // when none of them is on disk.
+    QMimeData *selectedFiles() const;
 
     // Creates the download folder if it is not there.
     void ensureDownloadFolder();

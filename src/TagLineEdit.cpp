@@ -32,6 +32,17 @@ QString TagLineEdit::currentToken() const
     return tokenAt(text(), cursorPosition());
 }
 
+QString TagLineEdit::withTag(const QString &query, const QString &tag, bool exclude)
+{
+    const QString wanted = exclude ? QLatin1Char('-') + tag : tag;
+    const QString opposite = exclude ? tag : QLatin1Char('-') + tag;
+    QStringList terms = query.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    terms.removeIf([&](const QString &term) { return term.compare(opposite, Qt::CaseInsensitive) == 0; });
+    if (!terms.contains(wanted, Qt::CaseInsensitive))
+        terms.append(wanted);
+    return terms.join(QLatin1Char(' '));
+}
+
 void TagLineEdit::acceptCompletion(const QString &tag)
 {
     const int cursor = cursorPosition();
