@@ -256,7 +256,11 @@ void DownloadManager::start(const Post &post, const QString &path)
     connect(reply, &QNetworkReply::finished, this, [this, reply, file, path, post]() {
         reply->deleteLater();
         if (!m_replies.remove(reply)) {
-            file->cancelWriting(); // cancelAll() has settled everything else
+            // cancelAll() has settled everything else. The file goes now, not
+            // with the reply: only Linux keeps an unfinished one without a
+            // name, elsewhere it is there for everyone to see.
+            disconnect(reply, &QNetworkReply::readyRead, nullptr, nullptr);
+            delete file;
             return;
         }
         // The slot goes to the next one in the queue, however this one ended.

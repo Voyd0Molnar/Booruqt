@@ -3291,6 +3291,9 @@ void testCancelDownloads()
     check("the posts can be downloaded again", manager.stateOf(post(4, true)) == DownloadManager::State::Missing
               && manager.stateOf(post(15, true)) == DownloadManager::State::Missing
               && manager.stateOf(post(2, false)) == DownloadManager::State::Saved);
+    equal("an unfinished file is gone at once",
+          QDir(dir.path()).entryList(QDir::Files | QDir::Hidden, QDir::Name).join(QLatin1Char(',')),
+          QStringLiteral("Test_1.png,Test_2.png,Test_3.png"));
     spinFor(1800);
     check("no failure is reported", finished == 2, QString::number(finished));
     equal("finished files stay, unfinished ones leave nothing",
@@ -3381,13 +3384,20 @@ void testDownloadAbuse()
         manager.setDownloadDir(gone);
         for (int id = 1; id <= 12; ++id)
             manager.download(post(id, true));
+        const int finishedBefore = finished;
         QDir(gone).removeRecursively();
-        writeFile(gone, "in the way");
-        waitFor(8000, [&]() { return failures == 12; });
-        check("a folder gone under a batch: every file fails, the count ends", failures == 12
+        // Windows keeps a folder with open files in it, and then nothing fails.
+        const bool removed = !QFileInfo::exists(gone);
+        if (removed)
+            writeFile(gone, "in the way");
+        waitFor(8000, [&]() { return finished == finishedBefore + 12; });
+        check("a folder gone under a batch: every file fails, the count ends", failures == (removed ? 12 : 0)
                   && manager.runningCount() == 0 && progress.last() == QStringLiteral("0/0"),
               QStringLiteral("%1 %2").arg(failures).arg(progress.last()));
-        QFile::remove(gone);
+        if (removed)
+            QFile::remove(gone);
+        else
+            QDir(gone).removeRecursively();
     }
 
     // Closing the program in the middle.
