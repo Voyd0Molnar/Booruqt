@@ -274,6 +274,18 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <source>Pobrano</source>
+        <translation>Heruntergeladen</translation>
+    </message>
+    <message>
+        <source>Pobieranie...</source>
+        <translation>Wird heruntergeladen...</translation>
+    </message>
+    <message>
+        <source>Pobierz</source>
+        <translation>Herunterladen</translation>
+    </message>
+    <message>
         <location filename="../src/DownloadManager.cpp" line="113"/>
         <source>nie można utworzyć folderu pobierania %1</source>
         <translation>Download-Ordner %1 kann nicht erstellt werden</translation>
@@ -315,6 +327,14 @@
 </context>
 <context>
     <name>ImageViewerDialog</name>
+    <message>
+        <source>Następny (→)</source>
+        <translation>Nächstes (→)</translation>
+    </message>
+    <message>
+        <source>Poprzedni (←)</source>
+        <translation>Vorheriges (←)</translation>
+    </message>
     <message>
         <location filename="../src/ImageViewerDialog.cpp" line="57"/>
         <source>Błąd wczytywania: %1</source>
@@ -376,6 +396,50 @@
 </context>
 <context>
     <name>LibraryTab</name>
+    <message>
+        <source>Foldery</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Foldery: %1</source>
+        <translation>Ordner: %1</translation>
+    </message>
+    <message>
+        <source>Pokaż albo schowaj listę folderów</source>
+        <translation>Ordnerliste ein- oder ausblenden</translation>
+    </message>
+    <message>
+        <source>Rozmiar miniatur</source>
+        <translation>Größe der Vorschaubilder</translation>
+    </message>
+    <message>
+        <source>Nowy podfolder...</source>
+        <translation>Neuer Unterordner...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę...</source>
+        <translation>Umbenennen...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę folderu</source>
+        <translation>Ordner umbenennen</translation>
+    </message>
+    <message>
+        <source>Nazwa folderu nie może zaczynać się od kropki.</source>
+        <translation>Ein Ordnername darf nicht mit einem Punkt beginnen.</translation>
+    </message>
+    <message>
+        <source>Folder &quot;%1&quot; już istnieje.</source>
+        <translation>Der Ordner &quot;%1&quot; existiert bereits.</translation>
+    </message>
+    <message>
+        <source>Nie udało się zmienić nazwy folderu &quot;%1&quot;. Może jest w użyciu albo brakuje uprawnień.</source>
+        <translation>Der Ordner &quot;%1&quot; konnte nicht umbenannt werden. Vielleicht wird er verwendet, oder es fehlen Rechte.</translation>
+    </message>
+    <message>
+        <source>Zmieniono nazwę folderu &quot;%1&quot; na &quot;%2&quot;.</source>
+        <translation>Ordner &quot;%1&quot; in &quot;%2&quot; umbenannt.</translation>
+    </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="408"/>
         <source>Główny folder biblioteki - tu trafiają pobrane pliki:</source>
@@ -530,21 +594,6 @@ Tags für alle importierten Dateien (optional, durch Leerzeichen getrennt):</tra
         <translation>Im Dateimanager anzeigen</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="217"/>
-        <source>Rozmiar miniatur:</source>
-        <translation>Miniaturgröße:</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="206"/>
-        <source>Szukaj w bibliotece</source>
-        <translation>Bibliothek durchsuchen</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="207"/>
-        <source>Wczytaj więcej</source>
-        <translation>Mehr laden</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="846"/>
         <source>Usuń z dysku i biblioteki (%1)</source>
         <translation>Von Festplatte und Bibliothek löschen (%1)</translation>
@@ -565,11 +614,6 @@ Tags für alle importierten Dateien (optional, durch Leerzeichen getrennt):</tra
         <translation>%1 Datei(en) gelöscht (%2 insgesamt in der Bibliothek).</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="190"/>
-        <source>Folder:</source>
-        <translation>Ordner:</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="195"/>
         <location filename="../src/LibraryTab.cpp" line="821"/>
         <source>Nowy folder...</source>
@@ -579,12 +623,6 @@ Tags für alle importierten Dateien (optional, durch Leerzeichen getrennt):</tra
         <location filename="../src/LibraryTab.cpp" line="469"/>
         <source>(wszystkie foldery)</source>
         <translation>(alle Ordner)</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="235"/>
-        <location filename="../src/LibraryTab.cpp" line="470"/>
-        <source>(folder główny)</source>
-        <translation>(Stammordner)</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="564"/>
@@ -666,16 +704,6 @@ Tags für alle importierten Dateien (optional, durch Leerzeichen getrennt):</tra
         <location filename="../src/LibraryTab.cpp" line="693"/>
         <source>Usunięto pusty folder &quot;%1&quot;.</source>
         <translation>Leeren Ordner &quot;%1&quot; gelöscht.</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="192"/>
-        <source>Widok drzewa</source>
-        <translation>Baumansicht</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="194"/>
-        <source>z podfolderami</source>
-        <translation>mit Unterordnern</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="615"/>
@@ -787,6 +815,30 @@ Nein - die Dateien bleiben am alten Ort und sind nur unter &quot;(alle Ordner)&q
         <location filename="../src/LibraryTab.cpp" line="1284"/>
         <source>Przywrócono oryginalne tagi: %1.</source>
         <translation>Ursprüngliche Tags wiederhergestellt: %1.</translation>
+    </message>
+    <message>
+        <source>Najnowsze</source>
+        <translation>Neueste</translation>
+    </message>
+    <message>
+        <source>Najstarsze</source>
+        <translation>Älteste</translation>
+    </message>
+    <message>
+        <source>Najwyżej oceniane</source>
+        <translation>Höchste Wertung</translation>
+    </message>
+    <message>
+        <source>Największa rozdzielczość</source>
+        <translation>Größte Auflösung</translation>
+    </message>
+    <message>
+        <source>Losowo</source>
+        <translation>Zufällig</translation>
+    </message>
+    <message>
+        <source>Kolejność wyników w bibliotece</source>
+        <translation>Reihenfolge der Bibliotheksergebnisse</translation>
     </message>
 </context>
 <context>
@@ -973,6 +1025,14 @@ Nein - die Dateien bleiben am alten Ort und sind nur unter &quot;(alle Ordner)&q
         <location filename="../src/MainWindow.cpp" line="486"/>
         <source>Zastosowano motyw: %1</source>
         <translation>Theme angewendet: %1</translation>
+    </message>
+    <message>
+        <source>Tylko bezpieczne treści</source>
+        <translation>Nur sichere Inhalte</translation>
+    </message>
+    <message>
+        <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
+        <translation>Fragt jede Quelle nur nach Posts mit der Einstufung general/safe und blendet den Rest aus, auch Posts ohne Einstufung</translation>
     </message>
 </context>
 <context>
@@ -1285,6 +1345,62 @@ Nein - die Dateien bleiben am alten Ort und sind nur unter &quot;(alle Ordner)&q
         <source>Szczegóły w logu sieciowym.</source>
         <translation>Details im Netzwerkprotokoll.</translation>
     </message>
+    <message>
+        <source>Zapisane</source>
+        <translation>Gespeichert</translation>
+    </message>
+    <message>
+        <source>Zapisane wyszukiwania: tagi razem ze źródłami</source>
+        <translation>Gespeicherte Suchen: die Tags zusammen mit ihren Quellen</translation>
+    </message>
+    <message>
+        <source>(wszystko)</source>
+        <translation>(alles)</translation>
+    </message>
+    <message>
+        <source>Brak zapisanych wyszukiwań</source>
+        <translation>Keine gespeicherten Suchen</translation>
+    </message>
+    <message>
+        <source>Zapisz bieżące wyszukiwanie...</source>
+        <translation>Aktuelle Suche speichern...</translation>
+    </message>
+    <message>
+        <source>Usuń zapisane</source>
+        <translation>Gespeicherte löschen</translation>
+    </message>
+    <message>
+        <source>Zapisz wyszukiwanie</source>
+        <translation>Suche speichern</translation>
+    </message>
+    <message>
+        <source>Nazwa:</source>
+        <translation>Name:</translation>
+    </message>
+    <message>
+        <source>Wyszukiwanie &quot;%1&quot; już istnieje. Zastąpić je?</source>
+        <translation>Eine Suche namens &quot;%1&quot; gibt es schon. Ersetzen?</translation>
+    </message>
+    <message>
+        <source>Zapisano wyszukiwanie &quot;%1&quot;.</source>
+        <translation>Suche &quot;%1&quot; gespeichert.</translation>
+    </message>
+    <message>
+        <source>Źródeł zapisanego wyszukiwania &quot;%1&quot; nie ma już na liście.</source>
+        <translation>Die Quellen der gespeicherten Suche &quot;%1&quot; sind nicht mehr in der Liste.</translation>
+    </message>
+    <message>
+        <source>- ukryto %1 bez bezpiecznej oceny</source>
+        <translation>- %1 ohne sichere Einstufung ausgeblendet</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukrył tryb &quot;tylko bezpieczne&quot; (%1): nie miały bezpiecznej oceny.</source>
+        <translation>&quot;Nur sichere Inhalte&quot; hat alle Ergebnisse ausgeblendet (%1): keines war als sicher eingestuft.</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukryły czarna lista (%1) i tryb &quot;tylko bezpieczne&quot; (%2).</source>
+        <translation>Die Blacklist (%1) und &quot;Nur sichere Inhalte&quot; (%2) haben alle Ergebnisse ausgeblendet.</translation>
+    </message>
 </context>
 <context>
     <name>SupportPrompt</name>
@@ -1312,6 +1428,13 @@ Nein - die Dateien bleiben am alten Ort und sind nur unter &quot;(alle Ordner)&q
         <location filename="../src/SupportPrompt.cpp" line="76"/>
         <source>Nigdy</source>
         <translation>Nie</translation>
+    </message>
+</context>
+<context>
+    <name>ViewerNavigation</name>
+    <message>
+        <source>Wczytywanie następnej strony...</source>
+        <translation>Nächste Seite wird geladen...</translation>
     </message>
 </context>
 </TS>

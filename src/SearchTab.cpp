@@ -16,6 +16,8 @@
 #include "LibraryDatabase.h"
 #include "NetworkLog.h"
 #include "Paging.h"
+#include "SafeMode.h"
+#include "SavedSearches.h"
 #include "SourceManager.h"
 #include "TagLineEdit.h"
 #include "ThumbnailLoader.h"
@@ -51,6 +53,7 @@
 #include <QSpinBox>
 #include <QStringListModel>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QtConcurrent/QtConcurrent>
 #include <utility>
@@ -158,10 +161,14 @@ SearchTab::SearchTab(SourceManager &sourceManager, LibraryDatabase *library,
 
     connect(m_galleryView->verticalScrollBar(), &QScrollBar::valueChanged,
             this, &SearchTab::requestVisibleThumbnails);
+    m_galleryView->viewport()->installEventFilter(this);
     connect(m_galleryView->verticalScrollBar(), &QScrollBar::valueChanged,
             this, &SearchTab::maybeAutoLoadNextPage);
     connect(m_galleryView->selectionModel(), &QItemSelectionModel::selectionChanged,
             this, &SearchTab::updateDownloadButtonLabel);
+    // A new search resets the model, which drops the selection without a
+    // selectionChanged: the button kept "(4)" and then downloaded nothing.
+    connect(m_model, &QAbstractItemModel::modelReset, this, &SearchTab::updateDownloadButtonLabel);
     connect(m_galleryView, &QListView::customContextMenuRequested,
             this, &SearchTab::showGalleryContextMenu);
     connect(m_galleryView, &QListView::clicked, this, &SearchTab::onGalleryClicked);
@@ -251,6 +258,10 @@ void SearchTab::setupTagCompleter()
 
 bool SearchTab::eventFilter(QObject *watched, QEvent *event)
 {
+    // A larger window brings posts into view without any scrolling. Queued:
+    // the grid lays them out after this.
+    if (watched == m_galleryView->viewport() && event->type() == QEvent::Resize)
+        QTimer::singleShot(0, this, &SearchTab::requestVisibleThumbnails);
     if (event->type() == QEvent::KeyPress) {
         const int key = static_cast<QKeyEvent *>(event)->key();
         if (key == Qt::Key_Return || key == Qt::Key_Enter) {
@@ -367,8 +378,18 @@ void SearchTab::buildUi()
     searchBar->addWidget(m_sourceCombo);
     searchBar->addWidget(m_multiSourceButton);
     searchBar->addWidget(m_deleteSourceButton);
+    m_savedSearchesButton = new QToolButton(this);
+    m_savedSearchesButton->setObjectName(QStringLiteral("savedSearchesButton"));
+    m_savedSearchesButton->setText(tr("Zapisane"));
+    m_savedSearchesButton->setToolTip(tr("Zapisane wyszukiwania: tagi razem ze źródłami"));
+    m_savedSearchesButton->setPopupMode(QToolButton::InstantPopup);
+    m_savedSearchesMenu = new QMenu(m_savedSearchesButton);
+    m_savedSearchesMenu->setObjectName(QStringLiteral("savedSearchesMenu"));
+    m_savedSearchesButton->setMenu(m_savedSearchesMenu);
+    connect(m_savedSearchesMenu, &QMenu::aboutToShow, this, &SearchTab::rebuildSavedSearchesMenu);
     searchBar->addWidget(m_tagsEdit, 1);
     searchBar->addWidget(m_searchButton);
+    searchBar->addWidget(m_savedSearchesButton);
     rootLayout->addLayout(searchBar);
 
     m_galleryView = new QListView(this);
@@ -408,6 +429,7 @@ void SearchTab::buildUi()
     m_loadMoreButton = new QPushButton(tr("Wczytaj więcej"), this);
     m_loadMoreButton->setObjectName(QStringLiteral("loadMoreButton"));
     m_downloadButton = new QPushButton(tr("Pobierz zaznaczone"), this);
+    m_downloadButton->setObjectName(QStringLiteral("downloadSelectedButton"));
 
     pagingBar->addWidget(sizeLabel);
     pagingBar->addWidget(m_sizeSlider);
@@ -677,8 +699,14 @@ void SearchTab::updateEmptyNotice()
     QStringList paragraphs;
     if (m_lastRoundFailed) {
         paragraphs << tr("Żadne z wybranych źródeł nie odpowiedziało.");
-    } else if (m_blockedInView > 0) {
+    } else if (m_unsafeInView > 0 && m_blockedInView == 0) {
+        paragraphs << tr("Wszystkie wyniki ukrył tryb \"tylko bezpieczne\" (%1): nie miały bezpiecznej oceny.")
+                          .arg(m_unsafeInView);
+    } else if (m_blockedInView > 0 && m_unsafeInView == 0) {
         paragraphs << tr("Wszystkie wyniki ukryła czarna lista (%1).").arg(m_blockedInView);
+    } else if (m_blockedInView > 0) {
+        paragraphs << tr("Wszystkie wyniki ukryły czarna lista (%1) i tryb \"tylko bezpieczne\" (%2).")
+                          .arg(m_blockedInView).arg(m_unsafeInView);
     } else if (m_viewFirstPage > 1) {
         // Reached with "next": the pages before it had results.
         paragraphs << tr("Brak kolejnych wyników: strona %1 jest już za ostatnią.").arg(m_viewFirstPage);
@@ -705,6 +733,86 @@ void SearchTab::updateEmptyNotice()
 
     m_emptyNotice->setText(paragraphs.join(QStringLiteral("\n\n")));
     m_emptyNotice->show();
+}
+
+void SearchTab::rebuildSavedSearchesMenu()
+{
+    m_savedSearchesMenu->clear();
+    const QVector<SavedSearches::Entry> entries = SavedSearches::all();
+    for (const auto &entry : entries) {
+        QAction *action = m_savedSearchesMenu->addAction(QString(entry.name).replace(QLatin1Char('&'), QStringLiteral("&&")));
+        action->setToolTip(QStringLiteral("%1 - %2").arg(entry.query.isEmpty() ? tr("(wszystko)") : entry.query,
+                                                          entry.sources.join(QStringLiteral(", "))));
+        connect(action, &QAction::triggered, this, [this, entry]() { runSavedSearch(entry.name); });
+    }
+    if (entries.isEmpty())
+        m_savedSearchesMenu->addAction(tr("Brak zapisanych wyszukiwań"))->setEnabled(false);
+    m_savedSearchesMenu->setToolTipsVisible(true);
+    m_savedSearchesMenu->addSeparator();
+
+    QAction *saveAction = m_savedSearchesMenu->addAction(tr("Zapisz bieżące wyszukiwanie..."));
+    saveAction->setEnabled(!m_selectedMergeSources.isEmpty());
+    connect(saveAction, &QAction::triggered, this, &SearchTab::saveCurrentSearch);
+
+    QMenu *removeMenu = m_savedSearchesMenu->addMenu(tr("Usuń zapisane"));
+    removeMenu->setEnabled(!entries.isEmpty());
+    for (const auto &entry : entries) {
+        QAction *action = removeMenu->addAction(QString(entry.name).replace(QLatin1Char('&'), QStringLiteral("&&")));
+        connect(action, &QAction::triggered, this, [entry]() { SavedSearches::remove(entry.name); });
+    }
+}
+
+void SearchTab::saveCurrentSearch()
+{
+    if (m_selectedMergeSources.isEmpty())
+        return;
+    const QString query = m_tagsEdit->text().simplified();
+    bool ok = false;
+    const QString name = QInputDialog::getText(this, tr("Zapisz wyszukiwanie"), tr("Nazwa:"), QLineEdit::Normal,
+                                               query.isEmpty() ? m_selectedMergeSources.join(QStringLiteral(", ")) : query,
+                                               &ok).trimmed();
+    if (!ok || name.isEmpty())
+        return;
+    for (const auto &entry : SavedSearches::all()) {
+        if (entry.name == name
+            && QMessageBox::question(this, tr("Zapisz wyszukiwanie"),
+                                     tr("Wyszukiwanie \"%1\" już istnieje. Zastąpić je?").arg(name))
+                   != QMessageBox::Yes) {
+            return;
+        }
+    }
+    SavedSearches::save({name, query, m_selectedMergeSources});
+    emit statusMessage(tr("Zapisano wyszukiwanie \"%1\".").arg(name));
+}
+
+void SearchTab::runSavedSearch(const QString &name)
+{
+    for (const auto &entry : SavedSearches::all()) {
+        if (entry.name != name)
+            continue;
+        // Sources removed since are skipped; the rest still run.
+        QStringList sources;
+        for (const auto &source : m_sourceManager.sources()) {
+            if (entry.sources.contains(source->name()))
+                sources.append(source->name());
+        }
+        if (sources.isEmpty()) {
+            emit statusMessage(tr("Źródeł zapisanego wyszukiwania \"%1\" nie ma już na liście.").arg(name));
+            return;
+        }
+        m_selectedMergeSources = sources;
+        updateSourceSelectionUi();
+        m_tagsEdit->setText(entry.query);
+        startNewSearch();
+        return;
+    }
+}
+
+void SearchTab::searchAgain()
+{
+    // Settings that change what a search asks for apply to the view at once.
+    if (!m_selectedMergeSources.isEmpty())
+        startNewSearch();
 }
 
 void SearchTab::startNewSearch()
@@ -770,6 +878,7 @@ void SearchTab::issueSearchRequest(int page, bool append)
     if (!append) {
         m_viewFirstPage = page;
         m_blockedInView = 0;
+        m_unsafeInView = 0;
         // Row indices are about to be reused; drop in-flight thumbnails.
         m_thumbnailLoader->cancelAll();
         m_model->clear();
@@ -788,6 +897,7 @@ void SearchTab::issueSearchRequest(int page, bool append)
     m_loading = true;
     m_roundResultCount = 0;
     m_blockedThisRound = 0;
+    m_unsafeThisRound = 0;
     m_rawRoundCount = 0;
     m_roundAnswers = 0;
     m_roundErrors.clear();
@@ -813,7 +923,10 @@ void SearchTab::issueSearchRequest(int page, bool append)
         // page slot. Reading the rules is cheap (cached); asking the source
         // whether it honours them is not, so that stays with buildSearchRequest.
         const QStringList blocked = Blacklist::effectiveTags(sourceName);
-        const QString baseTags = m_currentTags;
+        QString baseTags = m_currentTags;
+        // Before the exclusions, so a site's term limit counts it first.
+        if (SafeMode::enabled() && !source->safeOnlyTerms().isEmpty())
+            baseTags = (baseTags + QLatin1Char(' ') + source->safeOnlyTerms()).trimmed();
 
         if (!source->mayBlock()) {
             const QString tags = searchTagsWithExclusions(*source, baseTags, blocked);
@@ -869,6 +982,7 @@ void SearchTab::finishSearchRoundIfDone()
 
     m_loading = false;
     m_blockedInView += m_blockedThisRound;
+    m_unsafeInView += m_unsafeThisRound;
     // A round in which no source answered says nothing about the results:
     // the count that decides "end of results" keeps its last real value.
     m_lastRoundFailed = m_roundAnswers == 0 && !m_roundErrors.isEmpty();
@@ -890,6 +1004,8 @@ void SearchTab::finishSearchRoundIfDone()
             .arg(sourcesLabel).arg(m_model->rowCount()).arg(m_currentPage).arg(m_roundResultCount);
         if (m_blockedThisRound > 0)
             status += QLatin1Char(' ') + tr("- ukryto %1 przez czarną listę").arg(m_blockedThisRound);
+        if (m_unsafeThisRound > 0)
+            status += QLatin1Char(' ') + tr("- ukryto %1 bez bezpiecznej oceny").arg(m_unsafeThisRound);
         if (!m_roundErrors.isEmpty()) {
             QStringList failed;
             for (const auto &error : std::as_const(m_roundErrors))
@@ -916,11 +1032,14 @@ void SearchTab::finishSearchRoundIfDone()
         ++m_autoLoadChain;
         // Queued: loadNextPage() would otherwise re-enter the round it ends.
         QTimer::singleShot(0, this, &SearchTab::loadNextPage);
-    } else if (m_autoLoadChain >= kMaxAutoLoadChain && m_roundResultCount == 0) {
+        return;
+    }
+    if (m_autoLoadChain >= kMaxAutoLoadChain && m_roundResultCount == 0) {
         m_autoLoadChain = 0;
         emit statusMessage(tr("Czarna lista ukryła %1 kolejnych stron - przewiń, aby szukać dalej.")
                                    .arg(kMaxAutoLoadChain));
     }
+    emit loadingFinished();
 }
 
 void SearchTab::onSearchReplyFinished(QNetworkReply *reply, QSharedPointer<ISource> source)
@@ -1000,10 +1119,16 @@ void SearchTab::handleSearchPosts(const QSharedPointer<ISource> &source, const Q
 
     // Runs even when the site already excluded them: the only guarantee.
     const QStringList blacklisted = Blacklist::effectiveTags(source->name());
+    // Also when the site was asked for safe posts only: sites without
+    // ratings (Shimmie2, the HTML bridge) could not be, and a site may ignore
+    // a term it does not know.
+    const bool safeOnly = SafeMode::enabled();
     QVector<Post> posts;
     posts.reserve(parsed.size());
     for (const Post &post : parsed) {
-        if (Blacklist::blocks(post, blacklisted))
+        if (safeOnly && !source->isSafePost(post))
+            ++m_unsafeThisRound;
+        else if (Blacklist::blocks(post, blacklisted))
             ++m_blockedThisRound;
         else
             posts.append(post);
@@ -1214,4 +1339,54 @@ void SearchTab::onGalleryClicked(const QModelIndex &index)
     if (!index.isValid())
         return;
     emit postClicked(m_model->postAt(index.row()), m_model->thumbnailAt(index.row()));
+    requestTagCategories(index.row());
+}
+
+void SearchTab::showRow(int row)
+{
+    onGalleryClicked(m_model->index(row, 0));
+}
+
+bool SearchTab::canLoadMoreRows() const
+{
+    return !m_selectedMergeSources.isEmpty() && m_lastPageResultCount != 0;
+}
+
+void SearchTab::loadMoreRows()
+{
+    // While a round is running this does nothing: its rows are awaited.
+    loadNextPage();
+}
+
+void SearchTab::requestTagCategories(int row)
+{
+    const Post post = m_model->postAt(row);
+    if (!post.tagCategories.isEmpty() || post.tags.isEmpty())
+        return;
+    const auto source = m_sourceManager.byName(post.sourceName);
+    // A plugin answers by spawning Python: never here, on the GUI thread.
+    if (!source || source->mayBlock())
+        return;
+    QNetworkRequest request = source->buildTagCategoriesRequest(post.tags);
+    if (!request.url().isValid() || request.url().isEmpty())
+        return;
+    request.setTransferTimeout(10000);
+    QNetworkReply *reply = SiteAccess::get(m_network, request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, source, sourceName = post.sourceName, id = post.id]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError)
+            return; // the tags stay uncoloured; nothing else depends on it
+        const QHash<QString, QString> categories = source->parseTagCategories(reply->readAll());
+        if (categories.isEmpty())
+            return;
+        // The view may have changed since: find the post again by its key.
+        for (int row = 0; row < m_model->rowCount(); ++row) {
+            const Post &candidate = m_model->postAt(row);
+            if (candidate.sourceName == sourceName && candidate.id == id) {
+                m_model->setPostTagCategories(row, categories);
+                emit tagCategoriesArrived(m_model->postAt(row));
+                return;
+            }
+        }
+    });
 }

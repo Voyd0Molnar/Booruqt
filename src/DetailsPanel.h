@@ -13,6 +13,7 @@
 
 class QLabel;
 class QPushButton;
+class PreviewLabel;
 
 // Side panel: preview, tags, rating, and quick actions for a clicked post.
 class DetailsPanel : public QWidget {
@@ -21,15 +22,30 @@ public:
     explicit DetailsPanel(QWidget *parent = nullptr);
 
     void showPost(const Post &post, const QPixmap &preview);
+    // A thumbnail that arrived after the post was shown.
+    void updatePreview(const Post &post, const QPixmap &preview);
+    // The download button says when the file is already here.
+    void setDownloadText(const QString &text);
+    bool hasPost() const { return m_hasPost; }
+    const Post &currentPost() const { return m_currentPost; }
+    // Tag kinds that arrived after the post was shown; ignored when the panel
+    // has moved on to another post.
+    void updateTagCategories(const Post &post);
     void clear();
 
+    // The tags as rich text: grouped by kind (artist, copyright, character,
+    // species, general, meta, lore), each kind but general in its colour.
+    static QString tagsHtml(const Post &post, bool darkBackground);
+
 signals:
-    // video: url plays as a video (see viewerMedia()).
-    void zoomRequested(QString url, bool video, QString title);
+    void zoomRequested(Post post);
     void downloadRequested(Post post);
 
 private:
-    QLabel *m_previewLabel;
+    void showTags();
+    bool isShown(const Post &post) const;
+
+    PreviewLabel *m_previewLabel;
     QLabel *m_infoLabel;
     QLabel *m_tagsLabel;
     QPushButton *m_openOriginalButton;

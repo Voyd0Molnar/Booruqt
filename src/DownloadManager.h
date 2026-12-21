@@ -35,6 +35,12 @@ public:
 
     void download(const Post &post);
 
+    // Whether the post's file is already here or on its way, for the label
+    // of the buttons that download it.
+    enum class State { Missing, Running, Saved };
+    State stateOf(const Post &post) const;
+    static QString buttonText(State state);
+
     // A download is given up after this long without receiving anything.
     // 30 s by default.
     void setTransferTimeout(int milliseconds) { m_transferTimeoutMs = milliseconds; }

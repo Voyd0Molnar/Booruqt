@@ -9,7 +9,7 @@
 # Usage: make-pkg.sh <version> <stage dir> <output dir>
 #
 # Writes <output dir>/blairqt-<version>-openbsd<release>.tgz, for example
-# blairqt-1.2.11-openbsd80.tgz on OpenBSD 8.0. A package is tied to the
+# blairqt-1.3.0-openbsd80.tgz on OpenBSD 8.0. A package is tied to the
 # release it was built on (its libraries' versions change between
 # releases), and pkg_add refuses a package whose file name differs from
 # the name inside it, so the release is a flavor of the package name, not

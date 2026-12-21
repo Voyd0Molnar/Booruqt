@@ -15,8 +15,11 @@
 #include <memory>
 
 class QLabel;
+class QVBoxLayout;
 class QScrollArea;
 class QCheckBox;
+class QToolButton;
+class QPushButton;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QResizeEvent;
@@ -28,6 +31,9 @@ class QTemporaryFile;
 // Non-modal zoom viewer for a single post. Multi-frame files (GIF, animated
 // WebP) play instead of showing a frozen first frame. A video plays at once,
 // in a loop and without sound; there are no player controls.
+//
+// The dialog only shows what it is given. Stepping to the next post and
+// downloading are asked for with signals, which ViewerNavigation answers.
 class ImageViewerDialog : public QDialog {
     Q_OBJECT
 public:
@@ -36,6 +42,20 @@ public:
     // Defined in the .cpp: unique_ptr needs QMovie complete to destroy it,
     // and the video player must stop before its file is deleted.
     ~ImageViewerDialog() override;
+
+    // Replaces what is shown. The window keeps its size and place, and
+    // whatever was still loading is dropped.
+    void showMedia(const QString &url, bool video);
+
+    // The arrows are hidden until this is first called.
+    void setNavigation(bool hasPrevious, bool hasNext);
+    // An empty text hides the button.
+    void setDownloadText(const QString &text);
+
+signals:
+    void previousRequested();
+    void nextRequested();
+    void downloadRequested();
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -53,11 +73,23 @@ private:
     void loadVideo(const QString &url);
     void playVideo(const QUrl &file);
     void showMessage(const QString &text);
+    // Stops loading and playing, and lets go of the data and the files.
+    void dropMedia();
 
     QNetworkAccessManager *m_network;
+    QVBoxLayout *m_mediaLayout;
     QScrollArea *m_scrollArea;
     QLabel *m_imageLabel;
     QCheckBox *m_fitCheck;
+    QToolButton *m_previousButton;
+    QToolButton *m_nextButton;
+    QPushButton *m_downloadButton;
+
+    QNetworkReply *m_imageReply = nullptr;
+    bool m_video = false;
+    // The window takes the size of the first picture only: one that changed
+    // with every step would jump around the screen.
+    bool m_sized = false;
 
     QPixmap m_fullPixmap;
     // QMovie streams from this buffer, so it must die before the buffer does.

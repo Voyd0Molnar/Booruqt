@@ -19,7 +19,6 @@
 #include "AnimatedThumbnails.h"
 
 #include <QAbstractItemView>
-#include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
 #include <QCompleter>
@@ -34,8 +33,12 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFileSystemModel>
+#include <QToolButton>
+#include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QHeaderView>
 #include <QHash>
 #include <QImage>
 #include <QImageReader>
@@ -44,13 +47,13 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
-#include <QListWidget>
 #include <QMimeData>
 #include <QPlainTextEdit>
 #include <QMenu>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QScrollBar>
 #include <QSettings>
@@ -63,13 +66,17 @@
 #include <QStringListModel>
 #include <QThread>
 #include <QTimer>
-#include <QTreeView>
 #include <QUrl>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace {
 
 constexpr int kLibraryPageSize = 300;
+constexpr int kFilterDelayMs = 300;
+// Stands for "every folder" where a folder below the main one is named.
+const QString kAllFolders = QStringLiteral("*");
 constexpr int kTagSuggestDelayMs = 120;
 // Downloads of one batch finish one after another; the list is read once.
 constexpr int kLibraryRefreshDelayMs = 500;
@@ -141,28 +148,53 @@ LibraryTab::LibraryTab(LibraryDatabase *library, DownloadManager *downloadManage
     connect(m_libraryView, &QListView::customContextMenuRequested,
             this, &LibraryTab::showLibraryContextMenu);
     connect(m_libraryView, &QListView::clicked, this, &LibraryTab::onLibraryClicked);
-    connect(m_librarySearchButton, &QPushButton::clicked, this, &LibraryTab::searchLibrary);
-    connect(m_libraryLoadMoreButton, &QPushButton::clicked, this, &LibraryTab::loadMoreLibrary);
-    connect(m_libraryTagsEdit, &QLineEdit::returnPressed, this, &LibraryTab::searchLibrary);
-    connect(m_libraryFolderCombo, &QComboBox::currentIndexChanged, this, &LibraryTab::onLibraryFolderChanged);
-    connect(m_newFolderButton, &QPushButton::clicked, this, &LibraryTab::createNewLibraryFolder);
-    connect(m_deleteFolderButton, &QPushButton::clicked, this, &LibraryTab::deleteCurrentLibraryFolder);
+    // Searching again on purpose deals a new random order; the library
+    // refreshing itself after a download keeps the one on screen.
+    const auto searchAnew = [this]() {
+        m_librarySeed = QRandomGenerator::global()->generate();
+        searchTypedTags();
+    };
+    connect(m_libraryTagsEdit, &QLineEdit::returnPressed, this, searchAnew);
+    // activated, not currentIndexChanged: picking "random" again deals again.
+    connect(m_librarySortCombo, &QComboBox::activated, this, [this, searchAnew]() {
+        QSettings().setValue(QStringLiteral("librarySort"), m_librarySortCombo->currentData().toInt());
+        searchAnew();
+    });
+    connect(m_newFolderButton, &QPushButton::clicked, this, [this]() { createLibraryFolder(QString()); });
     connect(m_importButton, &QPushButton::clicked, this, &LibraryTab::chooseFilesToImport);
     // Files and folders dropped on the grid are imported too.
     m_libraryView->viewport()->setAcceptDrops(true);
     m_libraryView->viewport()->installEventFilter(this);
-    connect(m_libraryTreeViewCheck, &QCheckBox::toggled, this, &LibraryTab::toggleLibraryTreeView);
-    connect(m_libraryIncludeSubfoldersCheck, &QCheckBox::toggled, this, &LibraryTab::searchLibrary);
-    connect(m_libraryFolderTree->selectionModel(), &QItemSelectionModel::currentChanged,
-            this, &LibraryTab::onLibraryFolderTreeSelectionChanged);
-    connect(m_libraryRootFolderList, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (row != 0)
-            return; // only one row exists; ignore deselection (-1)
-        m_libraryFolderTree->clearSelection();
-        m_libraryFolderTree->setCurrentIndex(QModelIndex());
-        updateLibraryDeleteFolderButtonState();
+    connect(m_sidebarButton, &QToolButton::toggled, this, [this](bool shown) {
+        QSettings().setValue(QStringLiteral("librarySidebar"), shown);
+        m_libraryFolderPane->setVisible(shown);
+        updateSidebarButton();
+    });
+    connect(m_libraryFolderTree, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
+        if (!item)
+            return;
+        m_currentFolder = item->data(0, Qt::UserRole).toString();
+        updateSidebarButton();
         searchLibrary();
     });
+    connect(m_libraryFolderTree, &QTreeWidget::itemExpanded, this, [this](QTreeWidgetItem *item) {
+        m_expandedFolders.insert(item->data(0, Qt::UserRole).toString());
+    });
+    connect(m_libraryFolderTree, &QTreeWidget::itemCollapsed, this, [this](QTreeWidgetItem *item) {
+        m_expandedFolders.remove(item->data(0, Qt::UserRole).toString());
+    });
+    connect(m_libraryFolderTree, &QTreeWidget::customContextMenuRequested,
+            this, &LibraryTab::showFolderContextMenu);
+
+    // More posts are read as the end comes near, and until the view is full.
+    connect(m_libraryView->verticalScrollBar(), &QScrollBar::valueChanged, this, &LibraryTab::fillViewSoon);
+    connect(m_libraryView->verticalScrollBar(), &QScrollBar::rangeChanged, this, &LibraryTab::fillViewSoon);
+
+    // The list follows the tags being typed, after a pause in typing.
+    m_libraryFilterTimer = new QTimer(this);
+    m_libraryFilterTimer->setSingleShot(true);
+    m_libraryFilterTimer->setInterval(kFilterDelayMs);
+    connect(m_libraryFilterTimer, &QTimer::timeout, this, &LibraryTab::searchLibrary);
 
     m_thumbnailReloadTimer = new QTimer(this);
     m_thumbnailReloadTimer->setSingleShot(true);
@@ -222,14 +254,19 @@ void LibraryTab::refreshIfLibraryChanged()
     // showEvent() or the next search.
     if (!isVisible() || !untouched)
         return;
+    populateLibraryFolders();
     searchLibrary();
 }
 
 void LibraryTab::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
-    if (m_libraryChanged)
+    // Folders may have been made or removed in a file manager meanwhile.
+    const QString folder = m_currentFolder;
+    populateLibraryFolders();
+    if (m_libraryChanged || m_currentFolder != folder)
         searchLibrary();
+    fillViewSoon();
 }
 
 void LibraryTab::setupTagCompleter()
@@ -257,6 +294,8 @@ void LibraryTab::setupTagCompleter()
 bool LibraryTab::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_libraryView->viewport()) {
+        if (event->type() == QEvent::Resize)
+            fillViewSoon();
         const auto localPaths = [](const QMimeData *mime) {
             QStringList paths;
             if (mime && mime->hasUrls()) {
@@ -296,7 +335,7 @@ bool LibraryTab::eventFilter(QObject *watched, QEvent *event)
                 && !m_libraryTagCompleter->popup()->currentIndex().isValid()) {
                 m_libraryTagCompleter->popup()->hide();
                 m_libraryTagsEdit->clearSuggestion();
-                searchLibrary();
+                searchTypedTags();
                 return true;
             }
         }
@@ -304,8 +343,18 @@ bool LibraryTab::eventFilter(QObject *watched, QEvent *event)
     return QWidget::eventFilter(watched, event);
 }
 
+void LibraryTab::searchTypedTags()
+{
+    m_libraryFilterTimer->stop();
+    m_followTyping = false;
+    searchLibrary();
+}
+
 void LibraryTab::onLibraryTagsEdited()
 {
+    m_followTyping = true;
+    m_libraryFilterTimer->start();
+
     const QString token = m_libraryTagsEdit->currentToken();
     if (token.size() < 2 || !m_library) {
         m_libraryTagSuggestTimer->stop();
@@ -332,76 +381,56 @@ void LibraryTab::buildUi()
 
     auto *rootLayout = new QVBoxLayout(this);
 
-    auto *folderBar = new QHBoxLayout();
-    folderBar->addWidget(new QLabel(tr("Folder:"), this));
-    m_libraryFolderCombo = new QComboBox(this);
-    m_libraryTreeViewCheck = new QCheckBox(tr("Widok drzewa"), this);
-    // Lives inside the tree pane: it only ever applied to tree selections.
-    m_libraryIncludeSubfoldersCheck = new QCheckBox(tr("z podfolderami"), this);
-    m_newFolderButton = new QPushButton(tr("Nowy folder..."), this);
-    m_deleteFolderButton = new QPushButton(tr("Usuń folder..."), this);
+    auto *topBar = new QHBoxLayout();
+    // A word, not an icon: not every platform has an icon theme.
+    m_sidebarButton = new QToolButton(this);
+    m_sidebarButton->setObjectName(QStringLiteral("librarySidebarButton"));
+    m_sidebarButton->setCheckable(true);
+    m_sidebarButton->setToolTip(tr("Pokaż albo schowaj listę folderów"));
+    topBar->addWidget(m_sidebarButton);
+    m_libraryTagsEdit = new TagLineEdit(this);
+    m_libraryTagsEdit->setObjectName(QStringLiteral("libraryTagsEdit"));
+    m_libraryTagsEdit->setPlaceholderText(tr("filtruj po tagach (puste = wszystko)..."));
+    topBar->addWidget(m_libraryTagsEdit, 1);
+    m_librarySortCombo = new QComboBox(this);
+    m_librarySortCombo->setObjectName(QStringLiteral("librarySortCombo"));
+    m_librarySortCombo->addItem(tr("Najnowsze"), int(LibraryDatabase::Sort::Newest));
+    m_librarySortCombo->addItem(tr("Najstarsze"), int(LibraryDatabase::Sort::Oldest));
+    m_librarySortCombo->addItem(tr("Najwyżej oceniane"), int(LibraryDatabase::Sort::Score));
+    m_librarySortCombo->addItem(tr("Największa rozdzielczość"), int(LibraryDatabase::Sort::Resolution));
+    m_librarySortCombo->addItem(tr("Losowo"), int(LibraryDatabase::Sort::Random));
+    m_librarySortCombo->setToolTip(tr("Kolejność wyników w bibliotece"));
+    {
+        const int saved = m_librarySortCombo->findData(QSettings().value(QStringLiteral("librarySort"), 0).toInt());
+        m_librarySortCombo->setCurrentIndex(saved < 0 ? 0 : saved);
+    }
+    m_librarySeed = QRandomGenerator::global()->generate();
+    topBar->addWidget(m_librarySortCombo);
     m_importButton = new QPushButton(tr("Importuj pliki..."), this);
     m_importButton->setObjectName(QStringLiteral("importButton"));
     m_importButton->setToolTip(tr("Kopiuje obrazy i wideo z dowolnego miejsca do wybranego folderu biblioteki. "
                                   "Pliki i foldery można też upuścić na siatkę."));
-    folderBar->addWidget(m_libraryFolderCombo, 1);
-    folderBar->addWidget(m_libraryTreeViewCheck);
-    folderBar->addWidget(m_newFolderButton);
-    folderBar->addWidget(m_deleteFolderButton);
-    folderBar->addWidget(m_importButton);
-    rootLayout->addLayout(folderBar);
-
-    auto *searchBar = new QHBoxLayout();
-    m_libraryTagsEdit = new TagLineEdit(this);
-    m_libraryTagsEdit->setPlaceholderText(tr("filtruj po tagach (puste = wszystko)..."));
-    m_librarySearchButton = new QPushButton(tr("Szukaj w bibliotece"), this);
-    m_libraryLoadMoreButton = new QPushButton(tr("Wczytaj więcej"), this);
-    m_libraryLoadMoreButton->setEnabled(false);
-    m_librarySizeSlider = new QSlider(Qt::Horizontal, this);
-    m_librarySizeSlider->setRange(120, 400);
-    m_librarySizeSlider->setValue(GalleryView::kDefaultThumbnailSize);
-    m_librarySizeSlider->setFixedWidth(140);
-    searchBar->addWidget(m_libraryTagsEdit, 1);
-    searchBar->addWidget(m_librarySearchButton);
-    searchBar->addWidget(m_libraryLoadMoreButton);
-    searchBar->addSpacing(16);
-    searchBar->addWidget(new QLabel(tr("Rozmiar miniatur:"), this));
-    searchBar->addWidget(m_librarySizeSlider);
-    connect(m_librarySizeSlider, &QSlider::valueChanged, this, &LibraryTab::thumbnailSizeChanged);
-    rootLayout->addLayout(searchBar);
-
-    // Live nested-folder tree, hidden by default. Root set in refreshLibraryFolderTreeRoot().
-    m_libraryFsModel = new QFileSystemModel(this);
-    m_libraryFsModel->setFilter(QDir::Dirs | QDir::NoDotAndDotDot);
-
-    m_libraryFolderTree = new QTreeView(this);
-    m_libraryFolderTree->setModel(m_libraryFsModel);
-    // Tree root has no visible row - see m_libraryRootFolderList for that.
-    m_libraryFolderTree->setHeaderHidden(true);
-    for (int col = 1; col < m_libraryFsModel->columnCount(); ++col)
-        m_libraryFolderTree->hideColumn(col);
-    m_libraryFolderTree->setSelectionMode(QAbstractItemView::SingleSelection);
-
-    m_libraryRootFolderList = new QListWidget(this);
-    m_libraryRootFolderList->addItem(tr("(folder główny)"));
-    m_libraryRootFolderList->setCurrentRow(0);
-    m_libraryRootFolderList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_libraryRootFolderList->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_libraryRootFolderList->setFixedHeight(m_libraryRootFolderList->sizeHintForRow(0)
-        + 2 * m_libraryRootFolderList->frameWidth() + 4);
-
-    m_libraryTreePane = new QWidget(this);
-    auto *treePaneLayout = new QVBoxLayout(m_libraryTreePane);
-    treePaneLayout->setContentsMargins(0, 0, 0, 0);
-    treePaneLayout->setSpacing(0);
-    treePaneLayout->addWidget(m_libraryIncludeSubfoldersCheck);
-    treePaneLayout->addWidget(m_libraryRootFolderList);
-    treePaneLayout->addWidget(m_libraryFolderTree, 1);
-    m_libraryTreePane->setMaximumWidth(280);
-    m_libraryTreePane->hide();
+    topBar->addWidget(m_importButton);
+    rootLayout->addLayout(topBar);
 
     auto *splitter = new QSplitter(Qt::Horizontal, this);
-    splitter->addWidget(m_libraryTreePane);
+    m_libraryFolderPane = new QWidget(splitter);
+    auto *paneLayout = new QVBoxLayout(m_libraryFolderPane);
+    paneLayout->setContentsMargins(0, 0, 0, 0);
+    m_libraryFolderTree = new QTreeWidget(m_libraryFolderPane);
+    m_libraryFolderTree->setObjectName(QStringLiteral("libraryFolders"));
+    m_libraryFolderTree->setColumnCount(2);
+    m_libraryFolderTree->setHeaderHidden(true);
+    m_libraryFolderTree->header()->setStretchLastSection(false);
+    m_libraryFolderTree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
+    m_libraryFolderTree->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    m_libraryFolderTree->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_newFolderButton = new QPushButton(tr("Nowy folder..."), m_libraryFolderPane);
+    paneLayout->addWidget(m_libraryFolderTree, 1);
+    paneLayout->addWidget(m_newFolderButton);
+    m_libraryFolderPane->setMinimumWidth(120);
+    splitter->addWidget(m_libraryFolderPane);
+
     m_libraryView = new QListView(splitter);
     // The object names are for the tests, which find the widgets by them.
     m_libraryView->setObjectName(QStringLiteral("libraryView"));
@@ -410,11 +439,28 @@ void LibraryTab::buildUi()
     splitter->addWidget(m_libraryView);
     splitter->setStretchFactor(0, 0);
     splitter->setStretchFactor(1, 1);
+    splitter->setCollapsible(0, false); // the button hides it
+    splitter->setSizes({190, 700});
     rootLayout->addWidget(splitter, 1);
+    const bool sidebar = QSettings().value(QStringLiteral("librarySidebar"), true).toBool();
+    m_sidebarButton->setChecked(sidebar);
+    m_libraryFolderPane->setVisible(sidebar);
+    updateSidebarButton();
 
     m_libraryStatusLabel = new QLabel(this);
     m_libraryStatusLabel->setObjectName(QStringLiteral("libraryStatusLabel"));
-    rootLayout->addWidget(m_libraryStatusLabel);
+    m_libraryStatusLabel->setWordWrap(true);
+    m_librarySizeSlider = new QSlider(Qt::Horizontal, this);
+    m_librarySizeSlider->setRange(120, 400);
+    m_librarySizeSlider->setValue(GalleryView::kDefaultThumbnailSize);
+    m_librarySizeSlider->setFixedWidth(140);
+    m_librarySizeSlider->setToolTip(tr("Rozmiar miniatur"));
+    m_librarySizeSlider->setAccessibleName(tr("Rozmiar miniatur"));
+    connect(m_librarySizeSlider, &QSlider::valueChanged, this, &LibraryTab::thumbnailSizeChanged);
+    auto *bottomBar = new QHBoxLayout();
+    bottomBar->addWidget(m_libraryStatusLabel, 1);
+    bottomBar->addWidget(m_librarySizeSlider);
+    rootLayout->addLayout(bottomBar);
 }
 
 void LibraryTab::chooseDownloadDir()
@@ -554,7 +600,7 @@ void LibraryTab::changeDownloadDir(const QString &newDir)
     if (moveLibrary)
         messages.append(relocateLibrary(oldDir, dir, oldPosts));
 
-    refreshLibraryFolderTreeRoot();
+    ensureDownloadFolder();
     populateLibraryFolders();
     searchLibrary();
     if (!messages.isEmpty())
@@ -617,16 +663,11 @@ QString LibraryTab::relocateLibrary(const QString &oldDir, const QString &newDir
               .arg(moved).arg(newDir).arg(skipped);
 }
 
-void LibraryTab::refreshLibraryFolderTreeRoot()
+void LibraryTab::ensureDownloadFolder()
 {
-    // mkpath first: an empty/nonexistent dir falls back to the whole filesystem.
     const QString dir = m_downloadManager->downloadDir();
-    if (dir.isEmpty())
-        return;
-    QDir().mkpath(dir);
-
-    m_libraryFsModel->setRootPath(dir);
-    m_libraryFolderTree->setRootIndex(m_libraryFsModel->index(dir));
+    if (!dir.isEmpty())
+        QDir().mkpath(dir);
 }
 
 void LibraryTab::searchLibrary()
@@ -634,9 +675,56 @@ void LibraryTab::searchLibrary()
     fetchLibraryPage(/*append=*/false);
 }
 
+LibraryDatabase::Sort LibraryTab::librarySort() const
+{
+    return static_cast<LibraryDatabase::Sort>(m_librarySortCombo->currentData().toInt());
+}
+
 void LibraryTab::loadMoreLibrary()
 {
     fetchLibraryPage(/*append=*/true);
+}
+
+void LibraryTab::fillViewSoon()
+{
+    // Once the view is laid out. Before the tab was ever shown it is a few
+    // pixels large, and only the first post seemed to need its thumbnail.
+    QTimer::singleShot(0, this, [this]() {
+        if (!isVisible())
+            return;
+        requestVisibleLibraryThumbnails();
+        loadAheadIfNeeded();
+    });
+}
+
+void LibraryTab::loadAheadIfNeeded()
+{
+    // Not laid out while hidden: the view would seem to have room for all.
+    if (!m_moreInLibrary || !isVisible())
+        return;
+    const QScrollBar *bar = m_libraryView->verticalScrollBar();
+    if (bar->value() >= bar->maximum() - bar->pageStep())
+        loadMoreLibrary();
+}
+
+void LibraryTab::readTagFilter()
+{
+    const QString text = m_libraryTagsEdit->text();
+    m_tagFilter = text.trimmed();
+    m_tagPrefix.clear();
+    if (!m_followTyping || m_libraryTagsEdit->currentToken().isEmpty())
+        return;
+    // The tag the caret is in is still being typed: any tag beginning with it
+    // counts. One letter alone says too little to filter by.
+    const int cursor = m_libraryTagsEdit->cursorPosition();
+    const int start = cursor - int(m_libraryTagsEdit->currentToken().size());
+    int end = text.indexOf(QLatin1Char(' '), cursor);
+    if (end < 0)
+        end = text.size();
+    const QString word = text.mid(start, end - start);
+    m_tagFilter = QString(text.left(start) + text.mid(end)).simplified();
+    if (word.size() > 1)
+        m_tagPrefix = word;
 }
 
 void LibraryTab::fetchLibraryPage(bool append)
@@ -646,25 +734,25 @@ void LibraryTab::fetchLibraryPage(bool append)
         return;
     }
 
+    // Emptying the grid moves its scroll bar: no page may be asked for then.
+    m_moreInLibrary = false;
     if (!append) {
         m_libraryLastId = 0;
+        m_libraryOffset = 0;
         m_libraryThumbnailLoader->cancelAll();
         m_libraryModel->clear();
         // The new rows are requested at the current size from the start.
         m_thumbnailReloadTimer->stop();
         m_libraryChanged = false;
         m_libraryRefreshTimer->stop();
+        m_libraryFilterTimer->stop();
+        readTagFilter();
     }
-    const QString query = m_libraryTagsEdit->text().trimmed();
 
     // Folder filter runs in SQL, so it isn't limited to the newest page.
     QString dirFilter;
-    const QString folderSelection = currentLibraryFolderSelection();
-    if (folderSelection != QStringLiteral("*")) {
-        const QString downloadDir = m_downloadManager->downloadDir();
-        dirFilter = folderSelection.isEmpty() ? downloadDir : downloadDir + QLatin1Char('/') + folderSelection;
-    }
-    const bool includeSubfolders = m_libraryIncludeSubfoldersCheck && m_libraryIncludeSubfoldersCheck->isChecked();
+    if (m_currentFolder != kAllFolders)
+        dirFilter = m_downloadManager->downloadDir() + QLatin1Char('/') + m_currentFolder;
 
     // Library posts come from several sources; cache each one's rules.
     const bool filtering = Blacklist::appliesToLibrary();
@@ -673,16 +761,18 @@ void LibraryTab::fetchLibraryPage(bool append)
     int hidden = 0;
     int fetched = 0;
     QVector<Post> visible;
-    // A batch the blacklist empties completely would make "Wczytaj więcej" look
-    // dead, so keep reading batches until something shows up or rows run out.
+    // A batch the blacklist empties completely would add no row to
+    // scroll to, so keep reading batches until something shows up or rows run out.
     for (int batch = 0; batch < kMaxAutoLoadChain; ++batch) {
-        const QVector<Post> posts = m_library->search(query, kLibraryPageSize, m_libraryLastId,
-                                                      dirFilter, includeSubfolders);
+        const QVector<Post> posts = m_library->search(m_tagFilter, kLibraryPageSize, m_libraryLastId,
+                                                      dirFilter, /*includeSubdirs=*/true, librarySort(),
+                                                      m_libraryOffset, m_librarySeed, m_tagPrefix);
         fetched = posts.size();
         if (fetched == 0)
             break;
         // The cursor follows the raw rows, so filtered-out posts aren't re-read.
         m_libraryLastId = posts.last().libraryId;
+        m_libraryOffset += fetched;
 
         for (const Post &post : posts) {
             if (!filtering) {
@@ -701,7 +791,7 @@ void LibraryTab::fetchLibraryPage(bool append)
             break;
     }
     // A full last batch means the database still has rows below the cursor.
-    m_libraryLoadMoreButton->setEnabled(fetched == kLibraryPageSize);
+    m_moreInLibrary = fetched == kLibraryPageSize;
 
     m_libraryModel->appendPosts(visible);
 
@@ -712,28 +802,72 @@ void LibraryTab::fetchLibraryPage(bool append)
     m_libraryStatusLabel->setText(status);
 
     requestVisibleLibraryThumbnails();
+    emit loadingFinished();
 }
 
 void LibraryTab::populateLibraryFolders()
 {
-    const QString previousSelection = m_libraryFolderCombo->currentData().toString();
-    const bool hadSelection = m_libraryFolderCombo->count() > 0;
-
-    m_libraryFolderCombo->blockSignals(true);
-    m_libraryFolderCombo->clear();
-    m_libraryFolderCombo->addItem(tr("(wszystkie foldery)"), QStringLiteral("*"));
-    m_libraryFolderCombo->addItem(tr("(folder główny)"), QString());
-    for (const QString &folder : libraryFolderNames())
-        m_libraryFolderCombo->addItem(folder, folder);
-
-    if (hadSelection) {
-        const int idx = m_libraryFolderCombo->findData(previousSelection);
-        m_libraryFolderCombo->setCurrentIndex(idx >= 0 ? idx : 0);
+    // How many posts lie in each folder, its subfolders included.
+    QHash<QString, int> counts;
+    const QString root = QDir::cleanPath(m_downloadManager->downloadDir()) + QLatin1Char('/');
+    const QStringList paths = m_library ? m_library->filePaths() : QStringList();
+    for (QString path : paths) {
+        if (path.contains(QStringLiteral("//")))
+            path = QDir::cleanPath(path);
+        if (!path.startsWith(root))
+            continue;
+        for (qsizetype slash = path.lastIndexOf(QLatin1Char('/')); slash > root.size();
+             slash = path.lastIndexOf(QLatin1Char('/'), slash - 1))
+            ++counts[path.mid(root.size(), slash - root.size())];
     }
-    m_libraryFolderCombo->blockSignals(false);
 
-    // blockSignals() above skipped onLibraryFolderChanged(); update manually.
-    updateLibraryDeleteFolderButtonState();
+    const QSignalBlocker blocker(m_libraryFolderTree);
+    m_libraryFolderTree->clear();
+    const auto addItem = [this](QTreeWidgetItem *parent, const QString &name, const QString &folder, int count) {
+        auto *item = new QTreeWidgetItem({name, QString::number(count)});
+        item->setData(0, Qt::UserRole, folder);
+        item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
+        item->setToolTip(0, name);
+        if (parent)
+            parent->addChild(item);
+        else
+            m_libraryFolderTree->addTopLevelItem(item);
+        return item;
+    };
+    QHash<QString, QTreeWidgetItem *> items;
+    items.insert(kAllFolders, addItem(nullptr, tr("(wszystkie foldery)"), kAllFolders, int(paths.size())));
+    for (const QString &folder : libraryFolderNames()) {
+        const qsizetype slash = folder.lastIndexOf(QLatin1Char('/'));
+        items.insert(folder, addItem(slash < 0 ? nullptr : items.value(folder.left(slash)),
+                                     folder.mid(slash + 1), folder, counts.value(folder)));
+    }
+    for (auto it = items.cbegin(); it != items.cend(); ++it)
+        it.value()->setExpanded(m_expandedFolders.contains(it.key()));
+
+    // A folder deleted meanwhile, or left behind with the old download folder.
+    if (!items.contains(m_currentFolder))
+        m_currentFolder = kAllFolders;
+    m_libraryFolderTree->setCurrentItem(items.value(m_currentFolder)); // opens its parents
+    updateSidebarButton();
+}
+
+void LibraryTab::updateSidebarButton()
+{
+    // Hidden, the list cannot show that only one folder is in view.
+    m_sidebarButton->setText(m_sidebarButton->isChecked() || m_currentFolder == kAllFolders
+                                 ? tr("Foldery") : tr("Foldery: %1").arg(m_currentFolder));
+}
+
+void LibraryTab::selectLibraryFolder(const QString &folder)
+{
+    QTreeWidgetItemIterator it(m_libraryFolderTree);
+    for (; *it; ++it) {
+        if ((*it)->data(0, Qt::UserRole).toString() == folder) {
+            m_libraryFolderTree->setCurrentItem(*it); // lists its posts, too
+            m_libraryFolderTree->scrollToItem(*it);
+            return;
+        }
+    }
 }
 
 QStringList LibraryTab::libraryFolderNames() const
@@ -747,32 +881,18 @@ QStringList LibraryTab::libraryFolderNames() const
         it.next();
         names.append(root.relativeFilePath(it.filePath()));
     }
+    // Every folder comes after the one it is in.
     names.sort(Qt::CaseInsensitive);
+    std::stable_sort(names.begin(), names.end(), [](const QString &a, const QString &b) {
+        return a.count(QLatin1Char('/')) < b.count(QLatin1Char('/'));
+    });
     return names;
-}
-
-QString LibraryTab::currentLibraryFolderSelection() const
-{
-    if (m_libraryTreeViewCheck->isChecked()) {
-        const QModelIndex idx = m_libraryFolderTree->currentIndex();
-        if (!idx.isValid())
-            return QString(); // nothing selected in the tree = the root-folder row above it
-        const QString downloadDirAbs = QDir(m_downloadManager->downloadDir()).absolutePath();
-        const QString selectedAbs = QDir(m_libraryFsModel->filePath(idx)).absolutePath();
-        if (selectedAbs == downloadDirAbs)
-            return QString();
-        return QDir(downloadDirAbs).relativeFilePath(selectedAbs);
-    }
-    return m_libraryFolderCombo ? m_libraryFolderCombo->currentData().toString() : QStringLiteral("*");
 }
 
 QString LibraryTab::selectedFolderPath() const
 {
     const QString downloadDir = m_downloadManager->downloadDir();
-    const QString selection = currentLibraryFolderSelection();
-    if (selection.isEmpty() || selection == QStringLiteral("*"))
-        return downloadDir;
-    return downloadDir + QLatin1Char('/') + selection;
+    return m_currentFolder == kAllFolders ? downloadDir : downloadDir + QLatin1Char('/') + m_currentFolder;
 }
 
 void LibraryTab::chooseFilesToImport()
@@ -829,66 +949,52 @@ void LibraryTab::importPaths(const QStringList &paths, bool askForTags)
     m_libraryStatusLabel->setText(parts.join(QLatin1Char(' ')));
 }
 
-void LibraryTab::updateLibraryDeleteFolderButtonState()
+void LibraryTab::showFolderContextMenu(const QPoint &pos)
 {
-    const QString selection = currentLibraryFolderSelection();
-    m_deleteFolderButton->setEnabled(!selection.isEmpty() && selection != QStringLiteral("*"));
-}
-
-void LibraryTab::onLibraryFolderChanged(int index)
-{
-    Q_UNUSED(index);
-    updateLibraryDeleteFolderButtonState();
-    searchLibrary();
-}
-
-void LibraryTab::onLibraryFolderTreeSelectionChanged(const QModelIndex &current, const QModelIndex &previous)
-{
-    Q_UNUSED(previous);
-    // Root-folder row and tree selection stay mutually exclusive.
-    m_libraryRootFolderList->blockSignals(true);
-    m_libraryRootFolderList->setCurrentRow(current.isValid() ? -1 : 0);
-    m_libraryRootFolderList->blockSignals(false);
-
-    updateLibraryDeleteFolderButtonState();
-    searchLibrary();
-}
-
-void LibraryTab::toggleLibraryTreeView(bool enabled)
-{
-    m_libraryTreePane->setVisible(enabled);
-    m_libraryFolderCombo->setDisabled(enabled);
-    if (enabled) {
-        // Re-sync in case the tree kept a stale selection while hidden.
-        m_libraryRootFolderList->blockSignals(true);
-        m_libraryRootFolderList->setCurrentRow(m_libraryFolderTree->currentIndex().isValid() ? -1 : 0);
-        m_libraryRootFolderList->blockSignals(false);
+    const QTreeWidgetItem *item = m_libraryFolderTree->itemAt(pos);
+    const QString folder = item ? item->data(0, Qt::UserRole).toString() : kAllFolders;
+    QMenu menu(this);
+    if (folder == kAllFolders) {
+        connect(menu.addAction(tr("Nowy folder...")), &QAction::triggered, this,
+                [this]() { createLibraryFolder(QString()); });
+    } else {
+        connect(menu.addAction(tr("Nowy podfolder...")), &QAction::triggered, this,
+                [this, folder]() { createLibraryFolder(folder); });
+        connect(menu.addAction(tr("Zmień nazwę...")), &QAction::triggered, this,
+                [this, folder]() { renameLibraryFolder(folder); });
+        menu.addSeparator();
+        connect(menu.addAction(tr("Usuń folder...")), &QAction::triggered, this,
+                [this, folder]() { deleteLibraryFolder(folder); });
     }
-    updateLibraryDeleteFolderButtonState();
-    searchLibrary();
+    menu.exec(m_libraryFolderTree->viewport()->mapToGlobal(pos));
 }
 
-void LibraryTab::createNewLibraryFolder()
+QString LibraryTab::askFolderName(const QString &title, const QString &current)
 {
-    // In tree mode, creates a child of the currently selected folder.
-    QString parentRelative;
-    if (m_libraryTreeViewCheck->isChecked()) {
-        const QString selection = currentLibraryFolderSelection();
-        if (selection != QStringLiteral("*"))
-            parentRelative = selection;
-    }
-
     bool ok = false;
-    const QString name = QInputDialog::getText(this, tr("Nowy folder"), tr("Nazwa folderu:"),
-                                                QLineEdit::Normal, QString(), &ok).trimmed();
-    if (!ok || name.isEmpty())
-        return;
+    const QString name = QInputDialog::getText(this, title, tr("Nazwa folderu:"),
+                                               QLineEdit::Normal, current, &ok).trimmed();
+    if (!ok || name.isEmpty() || name == current)
+        return {};
     if (name.contains(QLatin1Char('/')) || name.contains(QLatin1Char('\\'))) {
-        QMessageBox::warning(this, tr("Nowy folder"), tr("Nazwa folderu nie może zawierać \"/\" ani \"\\\"."));
-        return;
+        QMessageBox::warning(this, title, tr("Nazwa folderu nie może zawierać \"/\" ani \"\\\"."));
+        return {};
     }
+    // Hidden, it would vanish from the list; "." and ".." are no names.
+    if (name.startsWith(QLatin1Char('.'))) {
+        QMessageBox::warning(this, title, tr("Nazwa folderu nie może zaczynać się od kropki."));
+        return {};
+    }
+    return name;
+}
 
-    const QString relativePath = parentRelative.isEmpty() ? name : parentRelative + QLatin1Char('/') + name;
+void LibraryTab::createLibraryFolder(const QString &parent)
+{
+    const QString name = askFolderName(tr("Nowy folder"), QString());
+    if (name.isEmpty())
+        return;
+
+    const QString relativePath = parent.isEmpty() ? name : parent + QLatin1Char('/') + name;
     const QString fullTargetPath = m_downloadManager->downloadDir() + QLatin1Char('/') + relativePath;
     if (!FolderAccessGuard::isAllowed(fullTargetPath)) {
         QMessageBox::warning(this, tr("Nowy folder"), tr("Ta lokalizacja jest poza dozwolonym zakresem dostępu."));
@@ -896,25 +1002,99 @@ void LibraryTab::createNewLibraryFolder()
     }
     QDir(m_downloadManager->downloadDir()).mkpath(relativePath);
     populateLibraryFolders();
-
-    if (m_libraryTreeViewCheck->isChecked()) {
-        const QModelIndex idx = m_libraryFsModel->index(fullTargetPath);
-        if (idx.isValid()) {
-            m_libraryFolderTree->setCurrentIndex(idx);
-            m_libraryFolderTree->scrollTo(idx);
-        }
-    } else {
-        const int idx = m_libraryFolderCombo->findData(relativePath);
-        if (idx >= 0)
-            m_libraryFolderCombo->setCurrentIndex(idx);
-    }
+    selectLibraryFolder(relativePath);
 }
 
-void LibraryTab::deleteCurrentLibraryFolder()
+void LibraryTab::renameLibraryFolder(const QString &folder)
 {
-    const QString folderName = currentLibraryFolderSelection();
-    if (folderName.isEmpty() || folderName == QStringLiteral("*"))
-        return; // guards against the "all"/root sentinel selections
+    const QString title = tr("Zmień nazwę folderu");
+    const qsizetype slash = folder.lastIndexOf(QLatin1Char('/'));
+    const QString oldName = folder.mid(slash + 1);
+    const QString name = askFolderName(title, oldName);
+    if (name.isEmpty())
+        return;
+
+    const QString renamed = folder.left(slash + 1) + name;
+    const QDir root(m_downloadManager->downloadDir());
+    const QString oldPath = root.filePath(folder);
+    const QString newPath = root.filePath(renamed);
+    if (!FolderAccessGuard::isAllowed(oldPath) || !FolderAccessGuard::isAllowed(newPath)) {
+        QMessageBox::warning(this, title, tr("Ta lokalizacja jest poza dozwolonym zakresem dostępu."));
+        return;
+    }
+    // Asked by name: where case does not matter, "cats" exists as "Cats", and
+    // changing just that is fine. An empty folder of the new name would
+    // otherwise be replaced without a word.
+    const QStringList siblings = QFileInfo(oldPath).dir().entryList(
+        QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot);
+    const bool onlyCase = name.compare(oldName, Qt::CaseInsensitive) == 0;
+    if (siblings.contains(name) || (!onlyCase && QFileInfo::exists(newPath))) {
+        QMessageBox::warning(this, title, tr("Folder \"%1\" już istnieje.").arg(name));
+        return;
+    }
+
+    // Read before the move; its entries follow the folder, or it moves back.
+    const QDir oldRoot(oldPath);
+    QVector<QPair<QString, QString>> moves;
+    if (m_library) {
+        QSet<QString> targets;
+        const QVector<Post> posts = m_library->search(QString(), -1, 0, oldPath, /*includeSubdirs=*/true);
+        for (const Post &post : posts) {
+            const QString target = newPath + QLatin1Char('/')
+                + oldRoot.relativeFilePath(QDir::cleanPath(post.localFilePath));
+            moves.append({post.localFilePath, target});
+            targets.insert(target);
+        }
+        // Entries of files that once lay in a folder of the new name.
+        const QVector<Post> stale = m_library->search(QString(), -1, 0, newPath, /*includeSubdirs=*/true);
+        for (const Post &post : stale) {
+            if (!onlyCase && targets.contains(QDir::cleanPath(post.localFilePath)))
+                m_library->removePost(post.localFilePath);
+        }
+    }
+
+    // Nothing here may hold a file in it: on Windows that stops the rename.
+    m_libraryThumbnailLoader->cancelAll();
+    m_libraryModel->clear();
+    m_moreInLibrary = false;
+    m_libraryAnimations->refresh();
+
+    bool done = QDir().rename(oldPath, newPath);
+    // Windows: a thumbnail being read keeps the folder for that moment.
+    for (int attempt = 0; !done && attempt < 4 && QFileInfo::exists(oldPath); ++attempt) {
+        QThread::msleep(100);
+        done = QDir().rename(oldPath, newPath);
+    }
+    if (done && m_library && !m_library->updatePostPaths(moves)) {
+        QDir().rename(newPath, oldPath);
+        done = false;
+    }
+    if (!done) {
+        searchLibrary();
+        QMessageBox::warning(this, title,
+            tr("Nie udało się zmienić nazwy folderu \"%1\". Może jest w użyciu albo brakuje uprawnień.").arg(folder));
+        return;
+    }
+
+    const auto follow = [&folder, &renamed](const QString &path) {
+        return path == folder || path.startsWith(folder + QLatin1Char('/')) ? renamed + path.mid(folder.size()) : path;
+    };
+    m_currentFolder = follow(m_currentFolder);
+    QSet<QString> expanded;
+    for (const QString &path : std::as_const(m_expandedFolders))
+        expanded.insert(follow(path));
+    m_expandedFolders = expanded;
+    populateLibraryFolders();
+    searchLibrary();
+    // The details panel may show a post by its old path.
+    emit postsDeleted();
+    m_libraryStatusLabel->setText(tr("Zmieniono nazwę folderu \"%1\" na \"%2\".").arg(folder, renamed));
+}
+
+void LibraryTab::deleteLibraryFolder(const QString &folderName)
+{
+    if (folderName.isEmpty() || folderName == kAllFolders)
+        return;
 
     const QString downloadDir = m_downloadManager->downloadDir();
     const QString folderPath = QDir(downloadDir).filePath(folderName);
@@ -978,17 +1158,9 @@ void LibraryTab::deleteCurrentLibraryFolder()
     // Only succeeds if truly empty; a moved-file collision blocks removal.
     const bool removed = dir.rmdir(folderPath);
 
-    if (removed && m_libraryTreeViewCheck->isChecked()) {
-        // Selection moves to the parent, or the root row if that's it.
-        const QString parentPath = QFileInfo(folderPath).absolutePath();
-        if (QDir(parentPath) == QDir(downloadDir)) {
-            m_libraryFolderTree->setCurrentIndex(QModelIndex());
-            m_libraryRootFolderList->setCurrentRow(0);
-        } else {
-            const QModelIndex parentIdx = m_libraryFsModel->index(parentPath);
-            if (parentIdx.isValid())
-                m_libraryFolderTree->setCurrentIndex(parentIdx);
-        }
+    if (removed && m_currentFolder == folderName) {
+        const qsizetype slash = folderName.lastIndexOf(QLatin1Char('/'));
+        m_currentFolder = slash < 0 ? kAllFolders : folderName.left(slash);
     }
 
     populateLibraryFolders();
@@ -1088,6 +1260,21 @@ void LibraryTab::onLibraryClicked(const QModelIndex &index)
     if (!index.isValid())
         return;
     emit postClicked(m_libraryModel->postAt(index.row()), m_libraryModel->thumbnailAt(index.row()));
+}
+
+void LibraryTab::showRow(int row)
+{
+    onLibraryClicked(m_libraryModel->index(row, 0));
+}
+
+bool LibraryTab::canLoadMoreRows() const
+{
+    return m_moreInLibrary;
+}
+
+void LibraryTab::loadMoreRows()
+{
+    loadMoreLibrary();
 }
 
 void LibraryTab::showLibraryContextMenu(const QPoint &pos)
@@ -1359,5 +1546,6 @@ void LibraryTab::deleteSelectedLibraryItems()
                                         "bo leży poza dozwolonymi folderami.").arg(leftOnDisk);
     }
     m_libraryStatusLabel->setText(status);
+    populateLibraryFolders();
     emit postsDeleted();
 }

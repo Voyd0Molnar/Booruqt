@@ -36,8 +36,16 @@ public:
     // Paging is keyed, not offset-based: beforeId > 0 continues below that row
     // id, so deleting or moving files between pages cannot make rows repeat or
     // disappear the way a shifting OFFSET does.
+    //
+    // Any order but Newest pages by offset instead: a score or a size is no
+    // cursor. Random is a shuffle fixed by seed, so the pages of one shuffle
+    // neither repeat nor skip a post.
+    enum class Sort { Newest, Oldest, Score, Resolution, Random };
+    // tagPrefix: posts must also have a tag that starts with it, for a list
+    // that follows a tag while it is still being typed.
     QVector<Post> search(const QString &tagQuery, int limit, qint64 beforeId = 0,
-                         const QString &dirFilter = {}, bool includeSubdirs = false) const;
+                         const QString &dirFilter = {}, bool includeSubdirs = false,
+                         Sort sort = Sort::Newest, int offset = 0, quint32 seed = 1, const QString &tagPrefix = {}) const;
 
     // Path of an already-indexed post, or empty if unknown.
     QString pathForPost(const QString &source, const QString &postId) const;
@@ -51,6 +59,8 @@ public:
     QStringList suggestTags(const QString &prefix, int limit) const;
 
     int count() const;
+    // Where every post's file is, as stored.
+    QStringList filePaths() const;
 
     // Tags can be edited by hand. The first edit keeps the tags the post had
     // (from the site, a sidecar or an import) as its originals; editing back
@@ -75,7 +85,8 @@ public:
     // Leaves tags/rating/etc. untouched; only the path changes.
     void updatePostPath(const QString &oldPath, const QString &newPath);
     // Same for many posts at once, in one transaction. Pairs are (old, new).
-    void updatePostPaths(const QVector<QPair<QString, QString>> &moves);
+    // False: nothing was changed.
+    bool updatePostPaths(const QVector<QPair<QString, QString>> &moves);
 
 private:
     void ensureSchema();

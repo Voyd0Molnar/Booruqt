@@ -48,6 +48,12 @@ QVector<Post> DanbooruSource::parseSearchResponse(const QByteArray &data) const
         p.id = QString::number(o.value(QStringLiteral("id")).toInt());
         p.sourceName = m_name;
         p.tags = o.value(QStringLiteral("tag_string")).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        for (const char *kind : {"artist", "copyright", "character", "meta", "general"}) {
+            const QString field = QStringLiteral("tag_string_") + QLatin1String(kind);
+            const QStringList inKind = o.value(field).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+            for (const QString &tag : inKind)
+                p.tagCategories.insert(tag, QLatin1String(kind));
+        }
         p.rating = o.value(QStringLiteral("rating")).toString();
         p.score = o.value(QStringLiteral("score")).toInt();
         p.width = o.value(QStringLiteral("image_width")).toInt();

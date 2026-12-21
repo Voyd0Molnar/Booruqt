@@ -40,6 +40,11 @@
 
 #include <QTranslator>
 #include "LibraryTab.h"
+#include "DetailsPanel.h"
+#include "ImageViewerDialog.h"
+#include "ViewerNavigation.h"
+#include "SafeMode.h"
+#include "SavedSearches.h"
 #include "LibraryImport.h"
 #include "FolderAccessGuard.h"
 
@@ -87,6 +92,11 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QListView>
+#include <QScrollArea>
+#include <QToolButton>
+#include <QScrollBar>
+#include <QTreeWidget>
+#include <QTreeWidgetItemIterator>
 #include <QPixmap>
 #include <QSet>
 #include <algorithm>
@@ -2871,7 +2881,7 @@ void testLibraryTab()
 
     tab.resize(900, 700);
     tab.show();
-    tab.refreshLibraryFolderTreeRoot();
+    tab.ensureDownloadFolder();
     tab.start();
     check("both files are listed", rows() == 2, QString::number(rows()));
 
@@ -3067,19 +3077,19 @@ void testLibraryTabImport()
     auto *view = tab.findChild<QListView *>(QStringLiteral("libraryView"));
     auto *status = tab.findChild<QLabel *>(QStringLiteral("libraryStatusLabel"));
     auto *button = tab.findChild<QPushButton *>(QStringLiteral("importButton"));
-    auto *folders = tab.findChildren<QComboBox *>().value(0);
+    auto *folders = tab.findChild<QTreeWidget *>(QStringLiteral("libraryFolders"));
     if (!view || !status || !button || !folders) {
         check("the tab's widgets are found", false);
         return;
     }
     tab.resize(900, 700);
     tab.show();
-    tab.refreshLibraryFolderTreeRoot();
+    tab.ensureDownloadFolder();
     tab.start();
     check("the import button is there", button->isVisibleTo(&tab) && button->isEnabled());
 
-    // The folder chosen above the grid is where the copies go.
-    folders->setCurrentIndex(folders->findData(QStringLiteral("art")));
+    // The folder chosen beside the grid is where the copies go.
+    folders->setCurrentItem(folders->topLevelItem(1));
     const QString one = outside.filePath(QStringLiteral("one.png"));
     writeFile(one, pngOfSize(32, 32, Qt::red));
     bool answered = false;
@@ -3187,6 +3197,254 @@ ModalScript::Step typeFolder(const QString &path, bool *ok = nullptr)
     };
 }
 
+void testLibraryFolders()
+{
+    begin("Library tab: folders beside the grid, the filter, paging and the viewer");
+    QTemporaryDir library;
+    QSqlDatabase::removeDatabase(QStringLiteral("blairqt_library"));
+    QFile::remove(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                  + QStringLiteral("/library.sqlite3"));
+    LibraryDatabase db;
+    if (!library.isValid() || !db.isOpen()) {
+        check("temporary directory and database", false);
+        return;
+    }
+    Blacklist::setAppliesToLibrary(false);
+    QSettings().remove(QStringLiteral("librarySidebar"));
+    QSettings().remove(QStringLiteral("librarySort"));
+    DownloadManager downloads(&db);
+    downloads.setDownloadDir(library.path());
+    QDir root(library.path());
+    root.mkpath(QStringLiteral("cats/tail"));
+    root.mkpath(QStringLiteral("empty"));
+    root.mkpath(QStringLiteral("cats2"));
+    int next = 0;
+    const auto add = [&](const QString &folder, const QStringList &tags, bool onDisk = true) {
+        Post post;
+        post.id = QString::number(++next);
+        post.sourceName = QStringLiteral("Src");
+        post.tags = tags;
+        const QString path = root.filePath(folder + post.id + QStringLiteral(".png"));
+        if (onDisk)
+            writeFile(path, pngOfSize(20 + next, 20));
+        db.addOrUpdatePost(post, path);
+    };
+    add(QString(), {QStringLiteral("sunset"), QStringLiteral("sea")});         // 1
+    add(QStringLiteral("cats/"), {QStringLiteral("cat"), QStringLiteral("sunset")});     // 2
+    add(QStringLiteral("cats/tail/"), {QStringLiteral("cat"), QStringLiteral("sun_hat")}); // 3
+    add(QStringLiteral("cats2/"), {QStringLiteral("caterpillar"), QStringLiteral("50%_off")});  // 4
+
+    LibraryTab tab(&db, &downloads);
+    auto *view = tab.findChild<QListView *>(QStringLiteral("libraryView"));
+    auto *folders = tab.findChild<QTreeWidget *>(QStringLiteral("libraryFolders"));
+    auto *side = tab.findChild<QToolButton *>(QStringLiteral("librarySidebarButton"));
+    auto *filter = tab.findChild<QLineEdit *>(QStringLiteral("libraryTagsEdit"));
+    auto *status = tab.findChild<QLabel *>(QStringLiteral("libraryStatusLabel"));
+    if (!view || !folders || !side || !filter || !status) {
+        check("the tab's widgets are found", false);
+        return;
+    }
+    const auto listed = [&]() {
+        QStringList out;
+        for (QTreeWidgetItemIterator it(folders); *it; ++it)
+            out << (*it)->data(0, Qt::UserRole).toString() + QLatin1Char('=') + (*it)->text(1);
+        return out.join(QLatin1Char(' '));
+    };
+    const auto item = [&](const QString &folder) {
+        for (QTreeWidgetItemIterator it(folders); *it; ++it) {
+            if ((*it)->data(0, Qt::UserRole).toString() == folder)
+                return *it;
+        }
+        return static_cast<QTreeWidgetItem *>(nullptr);
+    };
+    const auto shown = [&]() {
+        QStringList out;
+        for (int row = 0; row < tab.browseModel()->rowCount(); ++row)
+            out << tab.browseModel()->postAt(row).id;
+        return out.join(QLatin1Char(','));
+    };
+    tab.resize(900, 700);
+    tab.show();
+    tab.start();
+    equal("the folders and their counts, subfolders included", listed(),
+          QStringLiteral("*=4 cats=2 cats/tail=1 cats2=1 empty=0"));
+    equal("all posts at first", shown(), QStringLiteral("4,3,2,1"));
+    folders->setCurrentItem(item(QStringLiteral("cats")));
+    equal("a folder shows its subfolders' posts too", shown(), QStringLiteral("3,2"));
+
+    // --- Hiding the list.
+    check("the list is shown at first", folders->isVisible() && side->text() == QStringLiteral("Foldery"), side->text());
+    side->click();
+    check("hidden, the button names the folder in view", !folders->isVisible()
+              && side->text() == QStringLiteral("Foldery: cats") && shown() == QStringLiteral("3,2"), side->text());
+    {
+        LibraryTab another(&db, &downloads);
+        another.show();
+        another.start();
+        check("the choice is remembered", !another.findChild<QTreeWidget *>(QStringLiteral("libraryFolders"))->isVisible());
+    }
+    side->click();
+    check("and back", folders->isVisible() && side->text() == QStringLiteral("Foldery"));
+    folders->setCurrentItem(item(QStringLiteral("*")));
+
+    // --- The filter follows typing.
+    const auto type = [&](const QString &text) {
+        filter->setText(text);
+        filter->backspace();             // both report an edit, as a keyboard does
+        filter->insert(text.right(1));
+        spinFor(450);
+    };
+    type(QStringLiteral("sun"));
+    equal("an unfinished tag matches by its beginning", shown(), QStringLiteral("3,2,1"));
+    type(QStringLiteral("cat sun"));
+    equal("the finished ones match whole", shown(), QStringLiteral("3,2"));
+    type(QStringLiteral("cat "));
+    equal("a space finishes a tag", shown(), QStringLiteral("3,2"));
+    type(QStringLiteral("cat"));
+    equal("without it, longer tags count", shown(), QStringLiteral("4,3,2"));
+    emit filter->returnPressed();
+    equal("Enter means exactly this tag", shown(), QStringLiteral("3,2"));
+    type(QStringLiteral("50%"));
+    equal("% is an ordinary character", shown(), QStringLiteral("4"));
+    type(QStringLiteral("s_n"));
+    equal("and so is _", shown(), QString());
+    type(QStringLiteral("cat s"));
+    equal("one letter does not filter yet", shown(), QStringLiteral("3,2"));
+    filter->clear();
+    emit filter->returnPressed();
+    equal("empty shows everything", shown(), QStringLiteral("4,3,2,1"));
+
+    // --- Renaming a folder.
+    const auto rename = [&](const QString &folder, const QString &to, QList<ModalScript::Step> after = {}) {
+        // From the menu, as the user does it.
+        QTimer::singleShot(50, [&]() {
+            auto *menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            if (!menu)
+                return;
+            for (QAction *action : menu->actions()) {
+                if (action->text() == QStringLiteral("Zmień nazwę...")) {
+                    menu->setActiveAction(action);
+                    QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+                    QApplication::sendEvent(menu, &press);
+                    return;
+                }
+            }
+            menu->close();
+        });
+        QList<ModalScript::Step> steps{[to](QWidget *modal) {
+            auto *dialog = qobject_cast<QInputDialog *>(modal);
+            if (!dialog)
+                return false;
+            dialog->setTextValue(to);
+            QMetaObject::invokeMethod(dialog, "accept", Qt::QueuedConnection);
+            return true;
+        }};
+        steps << after;
+        ModalScript script(steps);
+        for (QTreeWidgetItem *up = item(folder)->parent(); up; up = up->parent())
+            up->setExpanded(true);
+        emit folders->customContextMenuRequested(folders->visualItemRect(item(folder)).center());
+        waitFor(3000, [&]() { return script.done == steps.size(); });
+        spinFor(100);
+        return script.done == steps.size();
+    };
+    int left = 0;
+    QObject::connect(&tab, &LibraryTab::postsDeleted, [&left]() { ++left; });
+    folders->setCurrentItem(item(QStringLiteral("cats/tail")));
+    check("a folder is renamed from its menu", rename(QStringLiteral("cats"), QStringLiteral("Tail Touch")));
+    check("on disk", QFile::exists(root.filePath(QStringLiteral("Tail Touch/tail/3.png")))
+              && !QFileInfo::exists(root.filePath(QStringLiteral("cats"))));
+    equal("the library follows", db.pathForPost(QStringLiteral("Src"), QStringLiteral("3")),
+          root.filePath(QStringLiteral("Tail Touch/tail/3.png")));
+    equal("cats2 is another folder", db.pathForPost(QStringLiteral("Src"), QStringLiteral("4")),
+          root.filePath(QStringLiteral("cats2/4.png")));
+    equal("the list too", listed(), QStringLiteral("*=4 cats2=1 empty=0 Tail Touch=2 Tail Touch/tail=1"));
+    check("the subfolder in view stays in view", shown() == QStringLiteral("3")
+              && folders->currentItem() == item(QStringLiteral("Tail Touch/tail")), shown());
+    check("the details panel is told, and the status says it", left == 1
+              && status->text().contains(QStringLiteral("Zmieniono nazwę")), status->text());
+    check("tags are untouched", tab.browseModel()->postAt(0).tags.contains(QStringLiteral("sun_hat")));
+
+    QString refusal;
+    check("a name in use is refused", rename(QStringLiteral("cats2"), QStringLiteral("empty"),
+              {answerBox(QMessageBox::Ok, &refusal)}) && refusal.contains(QStringLiteral("już istnieje")), refusal);
+    check("both are still there", QFile::exists(root.filePath(QStringLiteral("cats2/4.png")))
+              && QFileInfo::exists(root.filePath(QStringLiteral("empty"))));
+    check("a slash is refused", rename(QStringLiteral("cats2"), QStringLiteral("a/b"),
+              {answerBox(QMessageBox::Ok, &refusal)}) && refusal.contains(QStringLiteral("nie może zawierać")), refusal);
+    check("a leading dot is refused", rename(QStringLiteral("cats2"), QStringLiteral(".."),
+              {answerBox(QMessageBox::Ok, &refusal)}) && refusal.contains(QStringLiteral("kropki")), refusal);
+    check("only the case may change", rename(QStringLiteral("cats2"), QStringLiteral("Cats2"))
+              && root.entryList(QDir::Dirs | QDir::NoDotAndDotDot).contains(QStringLiteral("Cats2")));
+    equal("with the library following", db.pathForPost(QStringLiteral("Src"), QStringLiteral("4")),
+          root.filePath(QStringLiteral("Cats2/4.png")));
+
+    // --- The arrows in the library: a picture, a GIF and a file that is gone.
+    folders->setCurrentItem(item(QStringLiteral("*")));
+    const Post first = tab.browseModel()->postAt(0);
+    {
+        ImageViewerDialog viewer(viewerMedia(first).url, false, QString());
+        new ViewerNavigation(&viewer, first, &downloads, &tab, tab.browseModel()->index(0, 0));
+        viewer.show();
+        auto *forward = viewer.findChild<QToolButton *>(QStringLiteral("viewerNext"));
+        viewer.findChild<QCheckBox *>()->setChecked(false);
+        auto *picture = viewer.findChild<QScrollArea *>()->findChild<QLabel *>();
+        forward->click();
+        waitFor(3000, [&]() { return picture->pixmap().width() == 23; });
+        check("the arrows walk the library", picture->pixmap().width() == 23
+                  && viewer.windowTitle() == QStringLiteral("Src #3 · 2 / 4"), viewer.windowTitle());
+        check("what is in the library says so", viewer.findChild<QPushButton *>(QStringLiteral("viewerDownload"))->isHidden()
+                  || viewer.findChild<QPushButton *>(QStringLiteral("viewerDownload"))->text() == QStringLiteral("Pobrano"));
+        forward->click();
+        forward->click();
+        check("and stop at the end", !forward->isEnabled() && viewer.windowTitle().endsWith(QStringLiteral("4 / 4")),
+              viewer.windowTitle());
+    }
+
+    // --- More than a page: read as the end comes near.
+    for (int i = 0; i < 700; ++i)
+        add(QStringLiteral("empty/"), {QStringLiteral("many")}, /*onDisk=*/false);
+    folders->setCurrentItem(item(QStringLiteral("empty")));
+    spinFor(200);
+    const auto rows = [&]() { return tab.browseModel()->rowCount(); };
+    check("one page first", rows() == 300, QString::number(rows()));
+    view->verticalScrollBar()->setValue(view->verticalScrollBar()->maximum());
+    waitFor(3000, [&]() { return rows() == 600; });
+    check("scrolling down brings the next", rows() == 600, QString::number(rows()));
+    view->verticalScrollBar()->setValue(view->verticalScrollBar()->maximum());
+    waitFor(3000, [&]() { return rows() == 700; });
+    spinFor(100);
+    check("up to the last", rows() == 700 && !tab.canLoadMoreRows(), QString::number(rows()));
+    tab.hide();
+    tab.searchLibrary();
+    spinFor(200);
+    check("a hidden tab reads one page only", rows() == 300, QString::number(rows()));
+
+    // --- Folders made in a file manager while another tab was open.
+    root.mkpath(QStringLiteral("by hand"));
+    tab.show();
+    check("a folder made elsewhere is listed", item(QStringLiteral("by hand")) != nullptr);
+    tab.hide();
+
+    // --- A tab filled before it was ever shown, as at every start.
+    {
+        LibraryTab fresh(&db, &downloads);
+        fresh.resize(900, 700);
+        fresh.start();
+        const auto requested = [&]() {
+            int count = 0;
+            for (int row = 0; row < 8; ++row)
+                count += fresh.browseModel()->index(row, 0).data(GalleryModel::ThumbnailRequestedRole).toBool();
+            return count;
+        };
+        fresh.show();
+        waitFor(3000, [&]() { return requested() >= 6; });
+        check("shown for the first time, every post in view gets its thumbnail", requested() >= 6,
+              QString::number(requested()));
+    }
+    QSettings().remove(QStringLiteral("librarySidebar"));
+}
+
 void testDownloadDirChange()
 {
     begin("Library: a download folder typed in, and files moved there by hand");
@@ -3232,7 +3490,7 @@ void testDownloadDirChange()
     auto *status = tab.findChild<QLabel *>(QStringLiteral("libraryStatusLabel"));
     tab.resize(900, 700);
     tab.show();
-    tab.refreshLibraryFolderTreeRoot();
+    tab.ensureDownloadFolder();
     tab.start();
     QString question;
     {
@@ -3560,6 +3818,507 @@ void testStartupSourcesDialog()
         std::cout << "  (Union style not installed: checked in Fusion only)\n";
     settings.remove(QStringLiteral("startupSources"));
     settings.remove(QStringLiteral("welcomeCompleted"));
+}
+
+void testViewerNavigation()
+{
+    begin("Viewer: arrows through the results and the library");
+    // Two pages of three pictures, each of its own width; the second page
+    // fails once. Picture 1 is slow.
+    bool failed = false;
+    QByteArray base;
+    RouteServer site([&failed, &base](const QString &path, const QUrlQuery &query) -> RouteServer::Answer {
+        if (path == QStringLiteral("/index.php")) {
+            const int page = query.queryItemValue(QStringLiteral("pid")).toInt();
+            if (page == 1 && !failed) {
+                failed = true;
+                return html("busy", 500);
+            }
+            if (page > 1)
+                return data("[]");
+            QByteArray json = "[";
+            for (int i = page * 3; i < page * 3 + 3; ++i) {
+                const QByteArray url = "\"" + base + "/img/" + QByteArray::number(i) + ".png\"";
+                json += (i % 3 ? "," : "") + QByteArray("{\"id\":") + QByteArray::number(i + 1)
+                    + ",\"tags\":\"tag_a\",\"file_url\":" + url + ",\"preview_url\":" + url + "}";
+            }
+            return data(json + "]");
+        }
+        const int number = QFileInfo(path).baseName().toInt();
+        RouteServer::Answer answer = data(pngOfSize(100 + 100 * number, 80));
+        answer.type = "image/png";
+        if (number == 1)
+            answer.delayMs = 600;
+        return answer;
+    });
+    if (!site.isListening()) {
+        check("test server", false);
+        return;
+    }
+    // The addresses in the answers need the port, which is known only now.
+    base = site.base().toLatin1();
+
+    SourceManager manager;
+    QStringList builtIn;
+    for (const auto &source : manager.sources())
+        builtIn << source->name();
+    for (const QString &name : std::as_const(builtIn))
+        manager.removeSource(name);
+    manager.addCustomSource(QStringLiteral("Walk"), QStringLiteral("gelbooru"), site.base());
+    QSettings settings;
+    settings.setValue(QStringLiteral("welcomeCompleted"), true);
+    settings.setValue(QStringLiteral("startupSources"), QStringList{QStringLiteral("Walk")});
+    settings.setValue(QStringLiteral("resultsPerPage"), 3);
+    Blacklist::setGlobalTags({});
+
+    QTemporaryDir folder;
+    QSqlDatabase::removeDatabase(QStringLiteral("blairqt_library"));
+    {
+        LibraryDatabase library;
+        DownloadManager downloads(&library);
+        downloads.setDownloadDir(folder.path());
+        SearchTab tab(manager, &library, &downloads);
+        for (QCheckBox *box : tab.findChildren<QCheckBox *>())
+            box->setChecked(false);
+        auto *searchButton = tab.findChild<QPushButton *>(QStringLiteral("searchButton"));
+        const auto idle = [searchButton]() { return searchButton->isEnabled(); };
+        tab.resize(900, 700);
+        tab.show();
+        tab.start();
+        waitFor(8000, idle);
+        GalleryModel *model = tab.browseModel();
+        QListView *view = tab.browseView();
+        check("three results", model->rowCount() == 3, QString::number(model->rowCount()));
+        if (model->rowCount() != 3)
+            return;
+
+        QStringList shown;
+        QObject::connect(&tab, &SearchTab::postClicked, [&shown](const Post &post) { shown << post.id; });
+        view->setCurrentIndex(model->index(0, 0));
+
+        const Post first = model->postAt(0);
+        auto *viewer = new ImageViewerDialog(viewerMedia(first).url, false, QString());
+        auto *navigation = new ViewerNavigation(viewer, first, &downloads, &tab, model->index(0, 0));
+        QObject::connect(&tab, &SearchTab::loadingFinished, navigation, &ViewerNavigation::loadingFinished);
+        auto *previous = viewer->findChild<QToolButton *>(QStringLiteral("viewerPrevious"));
+        auto *next = viewer->findChild<QToolButton *>(QStringLiteral("viewerNext"));
+        auto *download = viewer->findChild<QPushButton *>(QStringLiteral("viewerDownload"));
+        auto *fit = viewer->findChild<QCheckBox *>();
+        auto *picture = viewer->findChild<QScrollArea *>()->findChild<QLabel *>();
+        const auto width = [picture]() { return picture->pixmap().width(); };
+        viewer->show();
+        fit->setChecked(false); // so that the label shows the picture's own size
+        waitFor(5000, [&]() { return width() == 100; });
+        check("the first picture", width() == 100 && viewer->windowTitle() == QStringLiteral("Walk #1 · 1 / 3"),
+              viewer->windowTitle());
+        check("nothing before it", !previous->isEnabled() && next->isEnabled());
+        viewer->resize(640, 480);
+
+        // --- Two quick steps: the slow picture in between must not appear.
+        next->click();
+        check("the grid and the details follow", view->currentIndex().row() == 1
+                  && view->selectionModel()->selectedIndexes().size() == 1 && shown == QStringList{QStringLiteral("2")});
+        next->click();
+        waitFor(5000, [&]() { return width() == 300; });
+        spinFor(900);
+        check("the last step wins", width() == 300 && viewer->windowTitle() == QStringLiteral("Walk #3 · 3 / 3"),
+              QString::number(width()) + QLatin1Char(' ') + viewer->windowTitle());
+        check("the window kept its size", viewer->size() == QSize(640, 480));
+
+        // --- Past the last one: the next page, once it answers.
+        next->click();
+        check("it waits, and says so", !next->isEnabled() && viewer->windowTitle().contains(QStringLiteral("Wczytywanie")),
+              viewer->windowTitle());
+        waitFor(8000, [&]() { return next->isEnabled(); });
+        check("a failed page leaves it where it was", viewer->windowTitle() == QStringLiteral("Walk #3 · 3 / 3")
+                  && next->isEnabled(), viewer->windowTitle());
+        next->click();
+        waitFor(8000, [&]() { return width() == 400; });
+        check("the next page follows on", width() == 400 && viewer->windowTitle() == QStringLiteral("Walk #4 · 4 / 6"),
+              viewer->windowTitle());
+        next->click();
+        next->click();
+        check("still the same list", viewer->windowTitle() == QStringLiteral("Walk #6 · 6 / 6"), viewer->windowTitle());
+        next->click();
+        waitFor(8000, idle);
+        spinFor(100);
+        check("the end of the results", !next->isEnabled() && previous->isEnabled()
+                  && viewer->windowTitle() == QStringLiteral("Walk #6 · 6 / 6"), viewer->windowTitle());
+
+        // --- Download from the viewer.
+        check("not downloaded yet", download->text() == QStringLiteral("Pobierz"), download->text());
+        download->click();
+        check("under way", download->text() == QStringLiteral("Pobieranie..."), download->text());
+        waitFor(8000, [&]() { return download->text() == QStringLiteral("Pobrano"); });
+        check("done", download->text() == QStringLiteral("Pobrano")
+                  && QFile::exists(folder.filePath(QStringLiteral("Walk_6.png"))), download->text());
+        previous->click();
+        check("the button is about the picture shown", download->text() == QStringLiteral("Pobierz"), download->text());
+
+        // --- Several picked posts stay picked.
+        view->selectAll();
+        previous->click();
+        check("a multiple selection is kept", view->selectionModel()->selectedIndexes().size() == 6);
+
+        // --- A new search: the picture stays, the arrows go grey.
+        const QString before = viewer->windowTitle();
+        searchButton->click();
+        waitFor(8000, idle);
+        spinFor(50);
+        check("a new search greys the arrows", !next->isEnabled() && !previous->isEnabled()
+                  && before.startsWith(viewer->windowTitle()), viewer->windowTitle());
+        next->click();
+        delete viewer;
+    }
+
+    // --- The details panel in a low window.
+    DetailsPanel panel;
+    Post post;
+    post.id = QStringLiteral("1");
+    post.sourceName = QStringLiteral("Walk");
+    for (int i = 0; i < 300; ++i)
+        post.tags << QStringLiteral("some_long_tag_%1").arg(i);
+    QPixmap preview(200, 300);
+    preview.fill(Qt::red);
+    panel.showPost(post, preview);
+    panel.resize(300, 380);
+    panel.show();
+    spinFor(50);
+    auto *image = panel.findChild<QLabel *>(QStringLiteral("detailsPreview"));
+    auto *button = panel.findChild<QPushButton *>(QStringLiteral("detailsDownload"));
+    check("many tags do not stretch the panel", panel.height() == 380 && panel.minimumSizeHint().height() <= 380,
+          QString::number(panel.minimumSizeHint().height()));
+    check("the buttons are below the picture", button->y() >= image->geometry().bottom() && image->height() >= 100,
+          QStringLiteral("%1 %2").arg(button->y()).arg(image->geometry().bottom()));
+
+    settings.remove(QStringLiteral("startupSources"));
+    settings.remove(QStringLiteral("welcomeCompleted"));
+    settings.remove(QStringLiteral("resultsPerPage"));
+}
+
+void testLibrarySort()
+{
+    begin("Library: sort orders and their pages");
+    LibraryDatabase db;
+    if (!db.isOpen()) {
+        check("database opens", false);
+        return;
+    }
+    const QString root = QDir::tempPath() + QStringLiteral("/blairqt-test-sort");
+    // id, score, width, height: added in this order, so "newest" is f..a.
+    const struct { const char *id; int score; int width; int height; } rows[] = {
+        {"a", 5, 100, 100}, {"b", 50, 4000, 3000}, {"c", 1, 800, 600},
+        {"d", 30, 1920, 1080}, {"e", 0, 0, 0}, {"f", 12, 640, 480},
+    };
+    for (const auto &row : rows) {
+        Post p;
+        p.id = QLatin1String(row.id);
+        p.sourceName = QStringLiteral("Sorted");
+        p.score = row.score;
+        p.width = row.width;
+        p.height = row.height;
+        p.tags = {QStringLiteral("sort_tag"), row.score >= 12 ? QStringLiteral("liked") : QStringLiteral("meh")};
+        db.addOrUpdatePost(p, root + QLatin1Char('/') + p.id + QStringLiteral(".png"));
+    }
+    const auto ids = [](const QVector<Post> &posts) {
+        QStringList list;
+        for (const Post &post : posts)
+            list << post.id;
+        return list.join(QString());
+    };
+    using Sort = LibraryDatabase::Sort;
+    const auto all = [&](Sort sort, const QString &tags = {}, quint32 seed = 1) {
+        return ids(db.search(tags, -1, 0, root, true, sort, 0, seed));
+    };
+    equal("newest first, as before", all(Sort::Newest), QStringLiteral("fedcba"));
+    equal("oldest first", all(Sort::Oldest), QStringLiteral("abcdef"));
+    equal("highest score first", all(Sort::Score), QStringLiteral("bdface"));
+    equal("largest resolution first, none last", all(Sort::Resolution), QStringLiteral("bdcfae"));
+    equal("a sort with a tag", all(Sort::Score, QStringLiteral("liked")), QStringLiteral("bdf"));
+
+    // Pages of two, by offset: together they are the whole list, once.
+    QString paged;
+    for (int offset = 0; offset < 6; offset += 2)
+        paged += ids(db.search(QString(), 2, 0, root, true, Sort::Score, offset));
+    equal("score pages join up", paged, QStringLiteral("bdface"));
+
+    QString shuffled;
+    for (int offset = 0; offset < 6; offset += 2)
+        shuffled += ids(db.search(QString(), 2, 0, root, true, Sort::Random, offset, 12345));
+    QString sortedLetters = shuffled;
+    std::sort(sortedLetters.begin(), sortedLetters.end());
+    equal("a random order's pages hold every post once", sortedLetters, QStringLiteral("abcdef"));
+    equal("the same seed, the same order", all(Sort::Random, {}, 12345), shuffled);
+    check("another seed, another order", all(Sort::Random, {}, 777) != shuffled, all(Sort::Random, {}, 777));
+    check("a seed of 0 still sorts", all(Sort::Random, {}, 0).size() == 6);
+}
+
+void testSavedSearches()
+{
+    begin("Saved searches");
+    QSettings().remove(QStringLiteral("savedSearches"));
+    check("none at first", SavedSearches::all().isEmpty());
+    SavedSearches::save({QStringLiteral("Eva"), QStringLiteral(" neon_genesis_evangelion -comic "),
+                         {QStringLiteral("Safebooru"), QStringLiteral("e926 (safe)")}});
+    SavedSearches::save({QStringLiteral("BG3"), QStringLiteral("baldur's_gate_3"), {QStringLiteral("Safebooru")}});
+    SavedSearches::save({QStringLiteral("  "), QStringLiteral("x"), {QStringLiteral("Safebooru")}});
+    auto entries = SavedSearches::all();
+    check("two kept, the nameless one not", entries.size() == 2, QString::number(entries.size()));
+    if (entries.size() == 2) {
+        equal("in the order saved", entries.at(0).name + QLatin1Char('|') + entries.at(1).name, QStringLiteral("Eva|BG3"));
+        equal("the query trimmed", entries.at(0).query, QStringLiteral("neon_genesis_evangelion -comic"));
+        equal("with its sources", entries.at(0).sources.join(QLatin1Char(',')), QStringLiteral("Safebooru,e926 (safe)"));
+    }
+    SavedSearches::save({QStringLiteral("Eva"), QStringLiteral("ayanami_rei"), {QStringLiteral("Danbooru")}});
+    entries = SavedSearches::all();
+    check("the same name replaces in place", entries.size() == 2 && entries.at(0).query == QStringLiteral("ayanami_rei")
+                                                 && entries.at(0).sources == QStringList{QStringLiteral("Danbooru")});
+    SavedSearches::remove(QStringLiteral("Eva"));
+    entries = SavedSearches::all();
+    check("removed by name", entries.size() == 1 && entries.at(0).name == QStringLiteral("BG3"));
+    QSettings().remove(QStringLiteral("savedSearches"));
+}
+
+void testSafeRatings()
+{
+    begin("Safe content only: what each site is asked and what counts as safe");
+    DanbooruSource danbooru(QStringLiteral("D"), QStringLiteral("https://danbooru.example"));
+    GelbooruSource gelbooru(QStringLiteral("G"), QStringLiteral("https://gelbooru.example"));
+    MoebooruSource moebooru(QStringLiteral("M"), QStringLiteral("https://moe.example"));
+    E621Source e621(QStringLiteral("E"), QStringLiteral("https://e621.example"));
+    PhilomenaSource philomena(QStringLiteral("P"), QStringLiteral("https://derpi.example"));
+    SzurubooruSource szuru(QStringLiteral("S"), QStringLiteral("https://szuru.example"));
+    ShimmieSource shimmie(QStringLiteral("Sh"), QStringLiteral("https://shimmie.example"));
+    equal("Danbooru asks for general", danbooru.safeOnlyTerms(), QStringLiteral("rating:g"));
+    equal("Gelbooru excludes the rest", gelbooru.safeOnlyTerms(),
+          QStringLiteral("-rating:questionable -rating:explicit -rating:sensitive"));
+    equal("Moebooru asks for safe", moebooru.safeOnlyTerms(), QStringLiteral("rating:s"));
+    equal("e621 asks for safe", e621.safeOnlyTerms(), QStringLiteral("rating:s"));
+    check("Philomena asks for the safe tag", philomena.safeOnlyTerms().startsWith(QStringLiteral("safe ")));
+    check("szurubooru and Shimmie2 are not asked", szuru.safeOnlyTerms().isEmpty() && shimmie.safeOnlyTerms().isEmpty());
+
+    const auto rated = [](const QString &rating, const QStringList &tags = {}) {
+        Post post;
+        post.rating = rating;
+        post.tags = tags;
+        return post;
+    };
+    check("Danbooru: g is safe", danbooru.isSafePost(rated(QStringLiteral("g"))));
+    check("Danbooru: s is sensitive, not safe", !danbooru.isSafePost(rated(QStringLiteral("s"))));
+    check("Gelbooru: general and safe are", gelbooru.isSafePost(rated(QStringLiteral("general")))
+                                                && gelbooru.isSafePost(rated(QStringLiteral("safe"))));
+    check("Gelbooru: sensitive is not", !gelbooru.isSafePost(rated(QStringLiteral("sensitive"))));
+    check("e621: s is safe, q is not", e621.isSafePost(rated(QStringLiteral("s")))
+                                           && !e621.isSafePost(rated(QStringLiteral("q"))));
+    check("no rating is not safe", !shimmie.isSafePost(rated(QString())) && !moebooru.isSafePost(rated(QString())));
+    check("Philomena: safe is", philomena.isSafePost(rated(QStringLiteral("safe"), {QStringLiteral("safe")})));
+    check("Philomena: safe but grimdark is not",
+          !philomena.isSafePost(rated(QStringLiteral("safe"), {QStringLiteral("safe"), QStringLiteral("grimdark")})));
+}
+
+void testTagCategories()
+{
+    begin("Tag kinds: from the sites, in the library, in colour");
+    DanbooruSource danbooru(QStringLiteral("D"), QStringLiteral("https://danbooru.example"));
+    const QVector<Post> fromDanbooru = danbooru.parseSearchResponse(R"([{"id":1,"file_url":"https://x/1.png",
+        "tag_string":"1girl kita_ikuyo bocchi_the_rock! obscuremisty highres",
+        "tag_string_general":"1girl","tag_string_character":"kita_ikuyo","tag_string_copyright":"bocchi_the_rock!",
+        "tag_string_artist":"obscuremisty","tag_string_meta":"highres"}])");
+    check("Danbooru gives every tag's kind",
+          fromDanbooru.size() == 1 && fromDanbooru.first().tagCategories.size() == 5
+              && fromDanbooru.first().tagCategories.value(QStringLiteral("obscuremisty")) == QStringLiteral("artist")
+              && fromDanbooru.first().tagCategories.value(QStringLiteral("kita_ikuyo")) == QStringLiteral("character"));
+
+    PhilomenaSource philomena(QStringLiteral("P"), QStringLiteral("https://derpi.example"));
+    const QVector<Post> fromPhilomena = philomena.parseSearchResponse(R"({"images":[{"id":2,
+        "tags":["safe","artist:someone","oc:minty","pegasus"],"view_url":"https://x/2.png",
+        "representations":{"thumb":"https://x/2t.png","medium":"https://x/2m.png"}}]})");
+    check("Philomena: kinds from the tag's own prefix",
+          fromPhilomena.size() == 1
+              && fromPhilomena.first().tagCategories.value(QStringLiteral("artist:someone")) == QStringLiteral("artist")
+              && fromPhilomena.first().tagCategories.value(QStringLiteral("oc:minty")) == QStringLiteral("character")
+              && !fromPhilomena.first().tagCategories.contains(QStringLiteral("pegasus")));
+
+    E621Source e621(QStringLiteral("E"), QStringLiteral("https://e621.example"));
+    const QNetworkRequest ask = e621.buildTagCategoriesRequest({QStringLiteral("wolf"), QStringLiteral("some_artist")});
+    check("e621: one request names all the tags", ask.url().path() == QStringLiteral("/tags.json")
+              && ask.url().query(QUrl::FullyDecoded).contains(QStringLiteral("search[name]=wolf,some_artist")),
+          ask.url().toString());
+    const auto kinds = e621.parseTagCategories(R"([{"name":"wolf","category":5},{"name":"some_artist","category":1},
+        {"name":"odd","category":6}])");
+    check("e621: its numbers become kinds, invalid ones are left out",
+          kinds.value(QStringLiteral("wolf")) == QStringLiteral("species")
+              && kinds.value(QStringLiteral("some_artist")) == QStringLiteral("artist") && !kinds.contains(QStringLiteral("odd")));
+
+    // In colour, grouped: artist, copyright, character first, meta last.
+    Post shown = fromDanbooru.value(0);
+    shown.tags.append(QStringLiteral("<b>"));
+    const QString light = DetailsPanel::tagsHtml(shown, false);
+    const QString dark = DetailsPanel::tagsHtml(shown, true);
+    check("grouped by kind", light.indexOf(QStringLiteral("obscuremisty")) < light.indexOf(QStringLiteral("bocchi"))
+                                 && light.indexOf(QStringLiteral("bocchi")) < light.indexOf(QStringLiteral("kita_ikuyo"))
+                                 && light.indexOf(QStringLiteral("kita_ikuyo")) < light.indexOf(QStringLiteral("1girl"))
+                                 && light.indexOf(QStringLiteral("1girl")) < light.indexOf(QStringLiteral("highres")),
+          light);
+    check("a lighter colour on a dark background",
+          light.contains(QStringLiteral("#c00004")) && dark.contains(QStringLiteral("#ff8a8b")), dark);
+    check("a tag is text, not markup", light.contains(QStringLiteral("&lt;b&gt;")) && !light.contains(QStringLiteral("<b>")));
+    Post plain = fromPhilomena.value(0);
+    plain.tagCategories.clear();
+    equal("without kinds: the tags as they were", DetailsPanel::tagsHtml(plain, false),
+          QStringLiteral("safe, artist:someone, oc:minty, pegasus"));
+
+    // The library keeps the kinds, and a later download without them does
+    // not wipe them.
+    LibraryDatabase db;
+    const QString path = QDir::tempPath() + QStringLiteral("/blairqt-test-kinds/1.png");
+    db.addOrUpdatePost(fromDanbooru.value(0), path);
+    QVector<Post> stored = db.search(QStringLiteral("kita_ikuyo"), -1, 0);
+    check("the library keeps the kinds", stored.size() == 1
+              && stored.first().tagCategories.value(QStringLiteral("bocchi_the_rock!")) == QStringLiteral("copyright"));
+    Post again = fromDanbooru.value(0);
+    again.tagCategories.clear();
+    db.addOrUpdatePost(again, path);
+    stored = db.search(QStringLiteral("kita_ikuyo"), -1, 0);
+    check("and does not lose them to a download without", stored.size() == 1 && stored.first().tagCategories.size() == 5);
+}
+
+void testSearchTabSafeAndSaved()
+{
+    begin("Search tab: safe content only, saved searches, the selection count, e621 tag kinds");
+    FakeBooru booru;
+    RouteServer e6([](const QString &path, const QUrlQuery &) -> RouteServer::Answer {
+        if (path == QStringLiteral("/posts.json"))
+            return data(R"([{"id":7,"tags":["wolf","some_artist"],"rating":"s",
+                "files":{"original":{"url":"http://127.0.0.1:9/7.png"},"preview":{"url":"http://127.0.0.1:9/7.png"}}}])");
+        if (path == QStringLiteral("/tags.json"))
+            return data(R"([{"name":"wolf","category":5},{"name":"some_artist","category":1}])");
+        return html("no such file", 404);
+    });
+    if (!booru.server.isListening() || !e6.isListening()) {
+        check("test servers", false);
+        return;
+    }
+    SourceManager manager;
+    QStringList builtIn;
+    for (const auto &source : manager.sources())
+        builtIn << source->name();
+    for (const QString &name : std::as_const(builtIn))
+        manager.removeSource(name);
+    manager.addCustomSource(QStringLiteral("Local"), QStringLiteral("gelbooru"), booru.server.base());
+    manager.addCustomSource(QStringLiteral("Fox"), QStringLiteral("e621"), e6.base());
+
+    QSettings settings;
+    settings.setValue(QStringLiteral("welcomeCompleted"), true);
+    settings.setValue(QStringLiteral("startupSources"), QStringList{QStringLiteral("Local")});
+    settings.setValue(QStringLiteral("resultsPerPage"), 5);
+    settings.remove(QStringLiteral("savedSearches"));
+    Blacklist::setGlobalTags({});
+    SafeMode::setEnabled(false);
+
+    QSqlDatabase::removeDatabase(QStringLiteral("blairqt_library"));
+    {
+        LibraryDatabase library;
+        DownloadManager downloads(&library);
+        SearchTab tab(manager, &library, &downloads);
+        QStringList statuses;
+        QObject::connect(&tab, &SearchTab::statusMessage, [&statuses](const QString &text) { statuses << text; });
+        QStringList logged;
+        const QMetaObject::Connection logging = QObject::connect(&NetworkLog::instance(), &NetworkLog::entryAdded,
+            [&logged](const QString &line) { logged << line; });
+        QVector<Post> kindsArrived;
+        QObject::connect(&tab, &SearchTab::tagCategoriesArrived, [&kindsArrived](const Post &post) { kindsArrived << post; });
+
+        auto *searchButton = tab.findChild<QPushButton *>(QStringLiteral("searchButton"));
+        auto *download = tab.findChild<QPushButton *>(QStringLiteral("downloadSelectedButton"));
+        auto *tags = tab.findChild<QLineEdit *>(QStringLiteral("tagsEdit"));
+        auto *gallery = tab.findChild<QListView *>(QStringLiteral("galleryView"));
+        auto *notice = tab.findChild<QLabel *>(QStringLiteral("emptyNotice"));
+        auto *combo = tab.findChild<QComboBox *>(QStringLiteral("sourceCombo"));
+        if (!searchButton || !download || !tags || !gallery || !notice || !combo) {
+            check("the tab's controls are found", false);
+            QObject::disconnect(logging);
+            return;
+        }
+        const auto idle = [searchButton]() { return searchButton->isEnabled(); };
+        const auto rows = [gallery]() { return gallery->model()->rowCount(); };
+        tab.resize(900, 700);
+        tab.show();
+        tab.start();
+        waitFor(8000, idle);
+
+        // --- The selection count goes with the results it counted.
+        gallery->selectAll();
+        check("five selected", download->text().contains(QStringLiteral("(5)")) && download->isEnabled(), download->text());
+        searchButton->click();
+        waitFor(8000, idle);
+        check("a new search clears the count", !download->text().contains(QLatin1Char('(')) && !download->isEnabled(),
+              download->text());
+
+        // --- Safe content only: the site is asked, and unrated posts go.
+        logged.clear();
+        SafeMode::setEnabled(true);
+        tab.searchAgain();
+        waitFor(8000, idle);
+        const QString log = logged.join(QLatin1Char('\n'));
+        check("the site is asked for safe ratings", log.contains(QStringLiteral("-rating:questionable")), log);
+        check("posts without a rating are hidden", rows() == 0, QString::number(rows()));
+        check("the status says why", statuses.last().contains(QStringLiteral("bez bezpiecznej oceny")), statuses.last());
+        check("and so does the empty view", notice->isVisible() && notice->text().contains(QStringLiteral("tylko bezpieczne")),
+              notice->text());
+        SafeMode::setEnabled(false);
+        tab.searchAgain();
+        waitFor(8000, idle);
+        check("switched off, they are back", rows() == 5, QString::number(rows()));
+
+        // --- A larger window: the posts it brings into view get thumbnails.
+        tab.applyThumbnailSize(400);
+        tab.resize(900, 500);
+        tab.searchAgain();
+        waitFor(8000, idle);
+        spinFor(50);
+        const auto requested = [&]() {
+            int count = 0;
+            for (int row = 0; row < rows(); ++row)
+                count += gallery->model()->index(row, 0).data(GalleryModel::ThumbnailRequestedRole).toBool();
+            return count;
+        };
+        const int before = requested();
+        tab.resize(900, 1500);
+        waitFor(3000, [&]() { return requested() == 5; });
+        check("a larger window asks for the thumbnails it shows", before < 5 && requested() == 5,
+              QStringLiteral("%1 %2").arg(before).arg(requested()));
+        tab.applyThumbnailSize(220);
+
+        // --- A saved search brings back its tags and sources.
+        SavedSearches::save({QStringLiteral("Mine"), QStringLiteral("tag_a"), {QStringLiteral("Local"), QStringLiteral("Gone")}});
+        tags->clear();
+        tab.runSavedSearch(QStringLiteral("Mine"));
+        waitFor(8000, idle);
+        check("its tags are in the field", tags->text() == QStringLiteral("tag_a"), tags->text());
+        check("it ran on the sources still there", rows() == 5 && combo->currentText() == QStringLiteral("Local"),
+              QString::number(rows()));
+        SavedSearches::save({QStringLiteral("Lost"), QStringLiteral("x"), {QStringLiteral("Gone")}});
+        tab.runSavedSearch(QStringLiteral("Lost"));
+        check("none of its sources left: it says so", statuses.last().contains(QStringLiteral("nie ma już na liście")),
+              statuses.last());
+
+        // --- e621: the tag kinds are asked for when a post is clicked.
+        combo->setCurrentIndex(combo->findText(QStringLiteral("Fox")));
+        waitFor(8000, idle);
+        check("the e621 post is shown", rows() == 1, QString::number(rows()));
+        if (rows() == 1) {
+            emit gallery->clicked(gallery->model()->index(0, 0));
+            waitFor(5000, [&kindsArrived]() { return !kindsArrived.isEmpty(); });
+            check("its tag kinds arrive", !kindsArrived.isEmpty()
+                      && kindsArrived.first().tagCategories.value(QStringLiteral("wolf")) == QStringLiteral("species"));
+        }
+        QObject::disconnect(logging);
+    }
+    settings.remove(QStringLiteral("savedSearches"));
+    settings.remove(QStringLiteral("startupSources"));
+    settings.remove(QStringLiteral("welcomeCompleted"));
+    settings.remove(QStringLiteral("resultsPerPage"));
 }
 
 void testDetectorHostNotFound()
@@ -3928,7 +4687,7 @@ void testLibraryTabTagEdit()
 
     tab.resize(900, 700);
     tab.show();
-    tab.refreshLibraryFolderTreeRoot();
+    tab.ensureDownloadFolder();
     tab.start();
     const auto model = [view]() { return view->model(); };
     const auto rowOf = [view](const QString &path) {
@@ -4182,9 +4941,16 @@ int main(int argc, char **argv)
     testLibraryTabTagEdit();
     testSearchTabNotices();
     testStartupSourcesDialog();
+    testLibrarySort();
+    testSavedSearches();
+    testSafeRatings();
+    testTagCategories();
+    testSearchTabSafeAndSaved();
+    testViewerNavigation();
     testDetectorHostNotFound();
     testLibraryImport();
     testLibraryTabImport();
+    testLibraryFolders();
     testDownloadDirChange();
     // Last: it changes the application palette.
     testTheme();

@@ -274,6 +274,18 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <source>Pobrano</source>
+        <translation>Hentet</translation>
+    </message>
+    <message>
+        <source>Pobieranie...</source>
+        <translation>Henter...</translation>
+    </message>
+    <message>
+        <source>Pobierz</source>
+        <translation>Download</translation>
+    </message>
+    <message>
         <location filename="../src/DownloadManager.cpp" line="113"/>
         <source>nie można utworzyć folderu pobierania %1</source>
         <translation>downloadmappen %1 kan ikke oprettes</translation>
@@ -315,6 +327,14 @@
 </context>
 <context>
     <name>ImageViewerDialog</name>
+    <message>
+        <source>Następny (→)</source>
+        <translation>Næste (→)</translation>
+    </message>
+    <message>
+        <source>Poprzedni (←)</source>
+        <translation>Forrige (←)</translation>
+    </message>
     <message>
         <location filename="../src/ImageViewerDialog.cpp" line="57"/>
         <source>Błąd wczytywania: %1</source>
@@ -376,6 +396,50 @@
 </context>
 <context>
     <name>LibraryTab</name>
+    <message>
+        <source>Foldery</source>
+        <translation>Mapper</translation>
+    </message>
+    <message>
+        <source>Foldery: %1</source>
+        <translation>Mapper: %1</translation>
+    </message>
+    <message>
+        <source>Pokaż albo schowaj listę folderów</source>
+        <translation>Vis eller skjul mappelisten</translation>
+    </message>
+    <message>
+        <source>Rozmiar miniatur</source>
+        <translation>Miniaturestørrelse</translation>
+    </message>
+    <message>
+        <source>Nowy podfolder...</source>
+        <translation>Ny undermappe...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę...</source>
+        <translation>Omdøb...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę folderu</source>
+        <translation>Omdøb mappe</translation>
+    </message>
+    <message>
+        <source>Nazwa folderu nie może zaczynać się od kropki.</source>
+        <translation>Et mappenavn må ikke begynde med et punktum.</translation>
+    </message>
+    <message>
+        <source>Folder &quot;%1&quot; już istnieje.</source>
+        <translation>Mappen &quot;%1&quot; findes allerede.</translation>
+    </message>
+    <message>
+        <source>Nie udało się zmienić nazwy folderu &quot;%1&quot;. Może jest w użyciu albo brakuje uprawnień.</source>
+        <translation>Mappen &quot;%1&quot; kunne ikke omdøbes. Den er måske i brug, eller der mangler rettigheder.</translation>
+    </message>
+    <message>
+        <source>Zmieniono nazwę folderu &quot;%1&quot; na &quot;%2&quot;.</source>
+        <translation>Mappen &quot;%1&quot; blev omdøbt til &quot;%2&quot;.</translation>
+    </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="408"/>
         <source>Główny folder biblioteki - tu trafiają pobrane pliki:</source>
@@ -530,21 +594,6 @@ Tags til alle importerede filer (valgfrit, adskilt med mellemrum):</translation>
         <translation>Vis i filhåndtering</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="217"/>
-        <source>Rozmiar miniatur:</source>
-        <translation>Miniaturestørrelse:</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="206"/>
-        <source>Szukaj w bibliotece</source>
-        <translation>Søg i bibliotek</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="207"/>
-        <source>Wczytaj więcej</source>
-        <translation>Indlæs mere</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="846"/>
         <source>Usuń z dysku i biblioteki (%1)</source>
         <translation>Slet fra disk og bibliotek (%1)</translation>
@@ -565,11 +614,6 @@ Tags til alle importerede filer (valgfrit, adskilt med mellemrum):</translation>
         <translation>Slettede %1 fil(er) (%2 i alt i biblioteket).</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="190"/>
-        <source>Folder:</source>
-        <translation>Mappe:</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="195"/>
         <location filename="../src/LibraryTab.cpp" line="821"/>
         <source>Nowy folder...</source>
@@ -579,12 +623,6 @@ Tags til alle importerede filer (valgfrit, adskilt med mellemrum):</translation>
         <location filename="../src/LibraryTab.cpp" line="469"/>
         <source>(wszystkie foldery)</source>
         <translation>(alle mapper)</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="235"/>
-        <location filename="../src/LibraryTab.cpp" line="470"/>
-        <source>(folder główny)</source>
-        <translation>(rodmappe)</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="564"/>
@@ -666,16 +704,6 @@ Tags til alle importerede filer (valgfrit, adskilt med mellemrum):</translation>
         <location filename="../src/LibraryTab.cpp" line="693"/>
         <source>Usunięto pusty folder &quot;%1&quot;.</source>
         <translation>Slettede den tomme mappe &quot;%1&quot;.</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="192"/>
-        <source>Widok drzewa</source>
-        <translation>Trævisning</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="194"/>
-        <source>z podfolderami</source>
-        <translation>med undermapper</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="615"/>
@@ -787,6 +815,30 @@ Nej - filerne bliver liggende og vises kun under &quot;(alle mapper)&quot;.</tra
         <location filename="../src/LibraryTab.cpp" line="1284"/>
         <source>Przywrócono oryginalne tagi: %1.</source>
         <translation>Oprindelige tags gendannet: %1.</translation>
+    </message>
+    <message>
+        <source>Najnowsze</source>
+        <translation>Nyeste</translation>
+    </message>
+    <message>
+        <source>Najstarsze</source>
+        <translation>Ældste</translation>
+    </message>
+    <message>
+        <source>Najwyżej oceniane</source>
+        <translation>Højeste score</translation>
+    </message>
+    <message>
+        <source>Największa rozdzielczość</source>
+        <translation>Største opløsning</translation>
+    </message>
+    <message>
+        <source>Losowo</source>
+        <translation>Tilfældig</translation>
+    </message>
+    <message>
+        <source>Kolejność wyników w bibliotece</source>
+        <translation>Rækkefølge for biblioteksresultaterne</translation>
     </message>
 </context>
 <context>
@@ -973,6 +1025,14 @@ Nej - filerne bliver liggende og vises kun under &quot;(alle mapper)&quot;.</tra
         <location filename="../src/MainWindow.cpp" line="486"/>
         <source>Zastosowano motyw: %1</source>
         <translation>Anvendte tema: %1</translation>
+    </message>
+    <message>
+        <source>Tylko bezpieczne treści</source>
+        <translation>Kun sikkert indhold</translation>
+    </message>
+    <message>
+        <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
+        <translation>Beder hver kilde kun om opslag vurderet general/safe og skjuler resten, også opslag uden vurdering</translation>
     </message>
 </context>
 <context>
@@ -1285,6 +1345,62 @@ Nej - filerne bliver liggende og vises kun under &quot;(alle mapper)&quot;.</tra
         <source>Szczegóły w logu sieciowym.</source>
         <translation>Detaljer i netværksloggen.</translation>
     </message>
+    <message>
+        <source>Zapisane</source>
+        <translation>Gemte</translation>
+    </message>
+    <message>
+        <source>Zapisane wyszukiwania: tagi razem ze źródłami</source>
+        <translation>Gemte søgninger: taggene sammen med deres kilder</translation>
+    </message>
+    <message>
+        <source>(wszystko)</source>
+        <translation>(alt)</translation>
+    </message>
+    <message>
+        <source>Brak zapisanych wyszukiwań</source>
+        <translation>Ingen gemte søgninger</translation>
+    </message>
+    <message>
+        <source>Zapisz bieżące wyszukiwanie...</source>
+        <translation>Gem aktuel søgning...</translation>
+    </message>
+    <message>
+        <source>Usuń zapisane</source>
+        <translation>Slet gemte</translation>
+    </message>
+    <message>
+        <source>Zapisz wyszukiwanie</source>
+        <translation>Gem søgning</translation>
+    </message>
+    <message>
+        <source>Nazwa:</source>
+        <translation>Navn:</translation>
+    </message>
+    <message>
+        <source>Wyszukiwanie &quot;%1&quot; już istnieje. Zastąpić je?</source>
+        <translation>En søgning ved navn &quot;%1&quot; findes allerede. Erstat den?</translation>
+    </message>
+    <message>
+        <source>Zapisano wyszukiwanie &quot;%1&quot;.</source>
+        <translation>Søgningen &quot;%1&quot; er gemt.</translation>
+    </message>
+    <message>
+        <source>Źródeł zapisanego wyszukiwania &quot;%1&quot; nie ma już na liście.</source>
+        <translation>Kilderne til den gemte søgning &quot;%1&quot; er ikke længere på listen.</translation>
+    </message>
+    <message>
+        <source>- ukryto %1 bez bezpiecznej oceny</source>
+        <translation>- %1 skjult uden en sikker vurdering</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukrył tryb &quot;tylko bezpieczne&quot; (%1): nie miały bezpiecznej oceny.</source>
+        <translation>&quot;Kun sikkert indhold&quot; skjulte alle resultater (%1): ingen havde en sikker vurdering.</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukryły czarna lista (%1) i tryb &quot;tylko bezpieczne&quot; (%2).</source>
+        <translation>Bloklisten (%1) og &quot;Kun sikkert indhold&quot; (%2) skjulte alle resultater.</translation>
+    </message>
 </context>
 <context>
     <name>SupportPrompt</name>
@@ -1312,6 +1428,13 @@ Nej - filerne bliver liggende og vises kun under &quot;(alle mapper)&quot;.</tra
         <location filename="../src/SupportPrompt.cpp" line="76"/>
         <source>Nigdy</source>
         <translation>Aldrig</translation>
+    </message>
+</context>
+<context>
+    <name>ViewerNavigation</name>
+    <message>
+        <source>Wczytywanie następnej strony...</source>
+        <translation>Indlæser næste side...</translation>
     </message>
 </context>
 </TS>

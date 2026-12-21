@@ -12,6 +12,9 @@
 #include "DownloadManager.h"
 #include "FolderAccessGuard.h"
 #include "ImageViewerDialog.h"
+#include "ViewerNavigation.h"
+#include "GalleryModel.h"
+#include "SafeMode.h"
 #include "LibraryTab.h"
 #include "NetworkLog.h"
 #include "SearchTab.h"
@@ -62,7 +65,7 @@ MainWindow::MainWindow(QWidget *parent)
     const QString defaultDir = QStandardPaths::writableLocation(QStandardPaths::PicturesLocation)
         + QStringLiteral("/blairqt");
     m_downloadManager->setDownloadDir(settings.value(QStringLiteral("downloadDir"), defaultDir).toString());
-    m_libraryTab->refreshLibraryFolderTreeRoot();
+    m_libraryTab->ensureDownloadFolder();
     m_searchTab->setAnimatedThumbnails(AnimatedThumbnails::enabledInSettings());
     m_libraryTab->setAnimatedThumbnails(AnimatedThumbnails::enabledInSettings());
 
@@ -82,6 +85,7 @@ MainWindow::MainWindow(QWidget *parent)
                     m_statusLabel->setText(tr("Zapisano: %1").arg(path));
                 else
                     m_statusLabel->setText(tr("Błąd pobierania: %1").arg(error));
+                refreshDetailsDownloadText();
                 // Also when skipped: a file found on disk is indexed again.
                 if (ok)
                     m_libraryTab->noteLibraryChanged();
@@ -132,11 +136,23 @@ void MainWindow::buildUi()
     auto *settingsMenu = menuBar()->addMenu(tr("Ustawienia"));
 
     auto *searchMenu = settingsMenu->addMenu(tr("Wyszukiwanie"));
+    searchMenu->setToolTipsVisible(true);
     QAction *startupSourcesAction = searchMenu->addAction(tr("Źródła startowe..."));
     QAction *restoreSourcesAction = searchMenu->addAction(tr("Przywróć domyślne źródła"));
     QAction *resultsPerPageAction = searchMenu->addAction(tr("Wyników na stronę..."));
     QAction *blacklistAction = searchMenu->addAction(tr("Czarna lista tagów..."));
     connect(blacklistAction, &QAction::triggered, this, &MainWindow::manageBlacklist);
+    searchMenu->addSeparator();
+    QAction *safeOnlyAction = searchMenu->addAction(tr("Tylko bezpieczne treści"));
+    safeOnlyAction->setObjectName(QStringLiteral("safeOnlyAction"));
+    safeOnlyAction->setToolTip(tr("Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, "
+                                  "także posty bez oceny"));
+    safeOnlyAction->setCheckable(true);
+    safeOnlyAction->setChecked(SafeMode::enabled());
+    connect(safeOnlyAction, &QAction::toggled, this, [this](bool on) {
+        SafeMode::setEnabled(on);
+        m_searchTab->searchAgain();
+    });
 
     auto *libraryMenu = settingsMenu->addMenu(tr("Biblioteka"));
     QAction *downloadDirAction = libraryMenu->addAction(tr("Folder pobierania..."));
@@ -203,8 +219,9 @@ void MainWindow::buildUi()
     connect(m_searchTab, &SearchTab::statusMessage, m_statusLabel, &QLabel::setText);
     connect(m_searchTab, &SearchTab::thumbnailSizeChanged, this, &MainWindow::onThumbnailSizeChanged);
     connect(m_libraryTab, &LibraryTab::thumbnailSizeChanged, this, &MainWindow::onThumbnailSizeChanged);
-    connect(m_searchTab, &SearchTab::postClicked, this, &MainWindow::showPostInDetailsPanel);
-    connect(m_libraryTab, &LibraryTab::postClicked, this, &MainWindow::showPostInDetailsPanel);
+    connectGallery(m_searchTab);
+    connect(m_searchTab, &SearchTab::tagCategoriesArrived, m_detailsPanel, &DetailsPanel::updateTagCategories);
+    connectGallery(m_libraryTab);
     connect(m_libraryTab, &LibraryTab::postsDeleted, m_detailsPanel, &DetailsPanel::clear);
 }
 
@@ -493,18 +510,58 @@ void MainWindow::pickCuratedTheme()
 void MainWindow::showPostInDetailsPanel(const Post &post, const QPixmap &preview)
 {
     m_detailsPanel->showPost(post, preview);
-    // Raises if already open; never force-opens a closed dock.
-    if (m_detailsDock->isVisible())
+    refreshDetailsDownloadText();
+    // Raises if already open; never force-opens a closed dock. A floating one
+    // stays below a viewer whose arrows brought the post here.
+    if (m_detailsDock->isVisible() && (!m_detailsDock->isFloating() || isActiveWindow()))
         m_detailsDock->raise();
 }
 
-void MainWindow::onZoomRequested(const QString &url, bool video, const QString &title)
+template<typename Tab>
+void MainWindow::connectGallery(Tab *tab)
 {
-    auto *viewer = new ImageViewerDialog(url, video, title, this);
+    connect(tab, &Tab::postClicked, this, [this, tab](const Post &post, const QPixmap &preview) {
+        m_detailsGallery = tab;
+        showPostInDetailsPanel(post, preview);
+    });
+    // The arrows reach posts whose thumbnail is still loading.
+    GalleryModel *model = tab->browseModel();
+    connect(model, &GalleryModel::dataChanged, m_detailsPanel, [this, model](const QModelIndex &index) {
+        if (m_detailsPanel->hasPost())
+            m_detailsPanel->updatePreview(model->postAt(index.row()), model->thumbnailAt(index.row()));
+    });
+}
+
+void MainWindow::refreshDetailsDownloadText()
+{
+    if (m_detailsPanel->hasPost())
+        m_detailsPanel->setDownloadText(
+            DownloadManager::buttonText(m_downloadManager->stateOf(m_detailsPanel->currentPost())));
+}
+
+void MainWindow::onZoomRequested(const Post &post)
+{
+    // The post's row, if it is still listed: a new search may have replaced it.
+    QModelIndex index;
+    if (m_detailsGallery) {
+        const GalleryModel *model = m_detailsGallery->browseModel();
+        for (int row = 0; row < model->rowCount() && !index.isValid(); ++row) {
+            if (model->postAt(row).sourceName == post.sourceName && model->postAt(row).id == post.id)
+                index = model->index(row, 0);
+        }
+    }
+
+    const MediaLink media = viewerMedia(post);
+    auto *viewer = new ImageViewerDialog(media.url, media.video, QString(), this);
+    auto *navigation = new ViewerNavigation(viewer, post, m_downloadManager, m_detailsGallery, index);
+    connect(m_searchTab, &SearchTab::loadingFinished, navigation, &ViewerNavigation::loadingFinished);
+    connect(m_libraryTab, &LibraryTab::loadingFinished, navigation, &ViewerNavigation::loadingFinished);
+    connect(m_libraryTab, &LibraryTab::postsDeleted, navigation, &ViewerNavigation::refreshDownloadButton);
     viewer->show();
 }
 
 void MainWindow::onDetailsDownloadRequested(const Post &post)
 {
     m_downloadManager->download(post);
+    refreshDetailsDownloadText();
 }

@@ -22,6 +22,13 @@ public:
 
     QNetworkRequest buildSearchRequest(const QString &tags, int page, int perPage) const override;
     QVector<Post> parseSearchResponse(const QByteArray &data) const override;
+    // Gelbooru-engine sites rate new posts "general" and old ones "safe";
+    // excluding the rest catches both (verified live on TBIB and Xbooru,
+    // where the count is exactly general + safe).
+    QString safeOnlyTerms() const override
+    {
+        return QStringLiteral("-rating:questionable -rating:explicit -rating:sensitive");
+    }
 
     bool supportsTagExclusion() const override;
 

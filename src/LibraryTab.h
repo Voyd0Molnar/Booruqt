@@ -7,10 +7,14 @@
 
 #pragma once
 
+#include "LibraryDatabase.h"
+#include "ViewerNavigation.h"
+
 #include <QWidget>
 #include <QModelIndex>
 #include <QPixmap>
 #include <QPoint>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -22,15 +26,12 @@ class QPushButton;
 class QListView;
 class QSlider;
 class QLabel;
-class QCheckBox;
-class QTreeView;
-class QFileSystemModel;
-class QListWidget;
+class QToolButton;
+class QTreeWidget;
 class QCompleter;
 class QStringListModel;
 class QShowEvent;
 class QTimer;
-class LibraryDatabase;
 class DownloadManager;
 class GalleryModel;
 class ThumbnailLoader;
@@ -42,16 +43,22 @@ class TagLineEdit;
 //
 // The library database and the download manager belong to MainWindow, which
 // outlives the tab.
-class LibraryTab : public QWidget {
+class LibraryTab : public QWidget, public BrowsableGallery {
     Q_OBJECT
 public:
     LibraryTab(LibraryDatabase *library, DownloadManager *downloadManager, QWidget *parent = nullptr);
 
+    QListView *browseView() const override { return m_libraryView; }
+    GalleryModel *browseModel() const override { return m_libraryModel; }
+    void showRow(int row) override;
+    bool canLoadMoreRows() const override;
+    void loadMoreRows() override;
+
     // Lists the folders and reads the first page of the library.
     void start();
 
-    // Points the folder tree at the current download folder.
-    void refreshLibraryFolderTreeRoot();
+    // Creates the download folder if it is not there.
+    void ensureDownloadFolder();
 
     // Shows a size chosen on either tab. Emits nothing.
     void applyThumbnailSize(int value);
@@ -83,7 +90,10 @@ signals:
     // The user moved this tab's thumbnail size slider.
     void thumbnailSizeChanged(int value);
     void postClicked(const Post &post, const QPixmap &preview);
-    // Posts were deleted, so the details panel may show one that is gone.
+    // A page of the library was read.
+    void loadingFinished();
+    // Posts were deleted, or lie elsewhere now: the details panel may show one
+    // that is no longer where it says.
     void postsDeleted();
 
 protected:
@@ -93,16 +103,15 @@ protected:
 
 private slots:
     void loadMoreLibrary();
+    void loadAheadIfNeeded();
+    // Thumbnails for what is in view, and more posts where there is room.
+    void fillViewSoon();
     void onLibraryThumbnailReady(int row, QPixmap pixmap);
     void requestVisibleLibraryThumbnails();
     void onLibraryClicked(const QModelIndex &index);
     void showLibraryContextMenu(const QPoint &pos);
     void deleteSelectedLibraryItems();
-    void onLibraryFolderChanged(int index);
-    void onLibraryFolderTreeSelectionChanged(const QModelIndex &current, const QModelIndex &previous);
-    void toggleLibraryTreeView(bool enabled);
-    void createNewLibraryFolder();
-    void deleteCurrentLibraryFolder();
+    void showFolderContextMenu(const QPoint &pos);
     void moveSelectedLibraryItems(const QString &targetFolderName);
     // A dialog for the tags of the post in row; the first edit keeps the
     // original tags, which the dialog can bring back.
@@ -118,12 +127,24 @@ private:
     void buildUi();
     void setupTagCompleter();
     void fetchLibraryPage(bool append);
+    // Enter: the tags as they stand, each one whole.
+    void searchTypedTags();
+    // Sets m_tagFilter and m_tagPrefix from the tag field.
+    void readTagFilter();
+    LibraryDatabase::Sort librarySort() const;
     void populateLibraryFolders();
     QStringList libraryFolderNames() const;
-    QString currentLibraryFolderSelection() const;
-    void updateLibraryDeleteFolderButtonState();
-    // The folder the selection above the grid stands for: an import or a
-    // new folder goes there. "All folders" means the main one.
+    void updateSidebarButton();
+    // Folders are named by their path below the download folder.
+    void selectLibraryFolder(const QString &folder);
+    // A checked name, or empty when cancelled, refused or unchanged.
+    QString askFolderName(const QString &title, const QString &current);
+    void createLibraryFolder(const QString &parent);
+    // The library's entries follow; so does the choice in the list.
+    void renameLibraryFolder(const QString &folder);
+    void deleteLibraryFolder(const QString &folderName);
+    // Where an import goes: the folder chosen in the list. "All folders"
+    // means the main one.
     QString selectedFolderPath() const;
     // Moves indexed files and subfolders; returns a status message.
     // Shows the tags now stored for the file in its sidecar, the grid and
@@ -141,27 +162,30 @@ private:
     QListView *m_libraryView = nullptr;
     AnimatedThumbnails *m_libraryAnimations = nullptr;
     TagLineEdit *m_libraryTagsEdit;
-    QPushButton *m_librarySearchButton;
-    QPushButton *m_libraryLoadMoreButton;
     // Second view of the same setting, kept in sync with the search tab's.
     QSlider *m_librarySizeSlider = nullptr;
     QLabel *m_libraryStatusLabel;
     // Paging cursor: rows below this database id are still unread. 0 = start.
     qint64 m_libraryLastId = 0;
+    int m_libraryOffset = 0;
+    bool m_moreInLibrary = false;
+    // What the rows in view were searched with; further pages use the same.
+    QString m_tagFilter;
+    QString m_tagPrefix;
+    // Set while tags are typed, until Enter: the last one may be unfinished.
+    bool m_followTyping = false;
+    QTimer *m_libraryFilterTimer = nullptr;
+    quint32 m_librarySeed = 1;
+    QComboBox *m_librarySortCombo = nullptr;
 
-    // Real nested folders on disk. Combo data: * = all, empty = root, else path.
-    QComboBox *m_libraryFolderCombo;
+    // The real folders on disk, beside the grid. "*" = all of them.
+    QToolButton *m_sidebarButton;
+    QWidget *m_libraryFolderPane;
+    QTreeWidget *m_libraryFolderTree;
+    QString m_currentFolder = QStringLiteral("*");
+    QSet<QString> m_expandedFolders;
     QPushButton *m_newFolderButton;
     QPushButton *m_importButton;
-    QPushButton *m_deleteFolderButton;
-
-    // Optional tree view, alternative to the flat combo above.
-    QCheckBox *m_libraryTreeViewCheck;
-    QCheckBox *m_libraryIncludeSubfoldersCheck;
-    QWidget *m_libraryTreePane;
-    QListWidget *m_libraryRootFolderList;
-    QTreeView *m_libraryFolderTree;
-    QFileSystemModel *m_libraryFsModel;
 
     // Tag autocomplete from the already-downloaded tags.
     QCompleter *m_libraryTagCompleter = nullptr;

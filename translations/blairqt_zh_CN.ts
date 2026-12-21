@@ -274,6 +274,18 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <source>Pobrano</source>
+        <translation>已下载</translation>
+    </message>
+    <message>
+        <source>Pobieranie...</source>
+        <translation>正在下载...</translation>
+    </message>
+    <message>
+        <source>Pobierz</source>
+        <translation>下载</translation>
+    </message>
+    <message>
         <location filename="../src/DownloadManager.cpp" line="113"/>
         <source>nie można utworzyć folderu pobierania %1</source>
         <translation>无法创建下载文件夹 %1</translation>
@@ -315,6 +327,14 @@
 </context>
 <context>
     <name>ImageViewerDialog</name>
+    <message>
+        <source>Następny (→)</source>
+        <translation>下一张 (→)</translation>
+    </message>
+    <message>
+        <source>Poprzedni (←)</source>
+        <translation>上一张 (←)</translation>
+    </message>
     <message>
         <location filename="../src/ImageViewerDialog.cpp" line="57"/>
         <source>Błąd wczytywania: %1</source>
@@ -376,6 +396,50 @@
 </context>
 <context>
     <name>LibraryTab</name>
+    <message>
+        <source>Foldery</source>
+        <translation>文件夹</translation>
+    </message>
+    <message>
+        <source>Foldery: %1</source>
+        <translation>文件夹：%1</translation>
+    </message>
+    <message>
+        <source>Pokaż albo schowaj listę folderów</source>
+        <translation>显示或隐藏文件夹列表</translation>
+    </message>
+    <message>
+        <source>Rozmiar miniatur</source>
+        <translation>缩略图大小</translation>
+    </message>
+    <message>
+        <source>Nowy podfolder...</source>
+        <translation>新建子文件夹...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę...</source>
+        <translation>重命名...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę folderu</source>
+        <translation>重命名文件夹</translation>
+    </message>
+    <message>
+        <source>Nazwa folderu nie może zaczynać się od kropki.</source>
+        <translation>文件夹名称不能以点开头。</translation>
+    </message>
+    <message>
+        <source>Folder &quot;%1&quot; już istnieje.</source>
+        <translation>文件夹 &quot;%1&quot; 已存在。</translation>
+    </message>
+    <message>
+        <source>Nie udało się zmienić nazwy folderu &quot;%1&quot;. Może jest w użyciu albo brakuje uprawnień.</source>
+        <translation>无法重命名文件夹 &quot;%1&quot;。它可能正在使用，或者权限不足。</translation>
+    </message>
+    <message>
+        <source>Zmieniono nazwę folderu &quot;%1&quot; na &quot;%2&quot;.</source>
+        <translation>已将文件夹 &quot;%1&quot; 重命名为 &quot;%2&quot;。</translation>
+    </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="408"/>
         <source>Główny folder biblioteki - tu trafiają pobrane pliki:</source>
@@ -530,21 +594,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>在文件管理器中显示</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="217"/>
-        <source>Rozmiar miniatur:</source>
-        <translation>缩略图大小：</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="206"/>
-        <source>Szukaj w bibliotece</source>
-        <translation>搜索图库</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="207"/>
-        <source>Wczytaj więcej</source>
-        <translation>加载更多</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="846"/>
         <source>Usuń z dysku i biblioteki (%1)</source>
         <translation>从磁盘和图库中删除（%1）</translation>
@@ -565,11 +614,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>已删除 %1 个文件（图库中共 %2 个）。</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="190"/>
-        <source>Folder:</source>
-        <translation>文件夹：</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="195"/>
         <location filename="../src/LibraryTab.cpp" line="821"/>
         <source>Nowy folder...</source>
@@ -579,12 +623,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <location filename="../src/LibraryTab.cpp" line="469"/>
         <source>(wszystkie foldery)</source>
         <translation>（所有文件夹）</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="235"/>
-        <location filename="../src/LibraryTab.cpp" line="470"/>
-        <source>(folder główny)</source>
-        <translation>（根文件夹）</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="564"/>
@@ -666,16 +704,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <location filename="../src/LibraryTab.cpp" line="693"/>
         <source>Usunięto pusty folder &quot;%1&quot;.</source>
         <translation>已删除空文件夹“%1”。</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="192"/>
-        <source>Widok drzewa</source>
-        <translation>树状视图</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="194"/>
-        <source>z podfolderami</source>
-        <translation>包含子文件夹</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="615"/>
@@ -787,6 +815,30 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/LibraryTab.cpp" line="1284"/>
         <source>Przywrócono oryginalne tagi: %1.</source>
         <translation>已恢复原始标签：%1。</translation>
+    </message>
+    <message>
+        <source>Najnowsze</source>
+        <translation>最新</translation>
+    </message>
+    <message>
+        <source>Najstarsze</source>
+        <translation>最旧</translation>
+    </message>
+    <message>
+        <source>Najwyżej oceniane</source>
+        <translation>评分最高</translation>
+    </message>
+    <message>
+        <source>Największa rozdzielczość</source>
+        <translation>分辨率最高</translation>
+    </message>
+    <message>
+        <source>Losowo</source>
+        <translation>随机</translation>
+    </message>
+    <message>
+        <source>Kolejność wyników w bibliotece</source>
+        <translation>库中结果的排序</translation>
     </message>
 </context>
 <context>
@@ -973,6 +1025,14 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/MainWindow.cpp" line="486"/>
         <source>Zastosowano motyw: %1</source>
         <translation>已应用主题：%1</translation>
+    </message>
+    <message>
+        <source>Tylko bezpieczne treści</source>
+        <translation>仅安全内容</translation>
+    </message>
+    <message>
+        <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
+        <translation>只向每个来源请求分级为 general/safe 的帖子，并隐藏其余帖子，包括没有分级的帖子</translation>
     </message>
 </context>
 <context>
@@ -1285,6 +1345,62 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <source>Szczegóły w logu sieciowym.</source>
         <translation>详情见网络日志。</translation>
     </message>
+    <message>
+        <source>Zapisane</source>
+        <translation>已保存</translation>
+    </message>
+    <message>
+        <source>Zapisane wyszukiwania: tagi razem ze źródłami</source>
+        <translation>已保存的搜索：标签连同其来源</translation>
+    </message>
+    <message>
+        <source>(wszystko)</source>
+        <translation>（全部）</translation>
+    </message>
+    <message>
+        <source>Brak zapisanych wyszukiwań</source>
+        <translation>没有已保存的搜索</translation>
+    </message>
+    <message>
+        <source>Zapisz bieżące wyszukiwanie...</source>
+        <translation>保存当前搜索...</translation>
+    </message>
+    <message>
+        <source>Usuń zapisane</source>
+        <translation>删除已保存</translation>
+    </message>
+    <message>
+        <source>Zapisz wyszukiwanie</source>
+        <translation>保存搜索</translation>
+    </message>
+    <message>
+        <source>Nazwa:</source>
+        <translation>名称：</translation>
+    </message>
+    <message>
+        <source>Wyszukiwanie &quot;%1&quot; już istnieje. Zastąpić je?</source>
+        <translation>名为“%1”的搜索已存在。要替换吗？</translation>
+    </message>
+    <message>
+        <source>Zapisano wyszukiwanie &quot;%1&quot;.</source>
+        <translation>已保存搜索“%1”。</translation>
+    </message>
+    <message>
+        <source>Źródeł zapisanego wyszukiwania &quot;%1&quot; nie ma już na liście.</source>
+        <translation>已保存搜索“%1”的来源已不在列表中。</translation>
+    </message>
+    <message>
+        <source>- ukryto %1 bez bezpiecznej oceny</source>
+        <translation>- 隐藏了 %1 个无安全分级的帖子</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukrył tryb &quot;tylko bezpieczne&quot; (%1): nie miały bezpiecznej oceny.</source>
+        <translation>“仅安全内容”隐藏了所有结果（%1）：它们都没有安全分级。</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukryły czarna lista (%1) i tryb &quot;tylko bezpieczne&quot; (%2).</source>
+        <translation>黑名单（%1）和“仅安全内容”（%2）隐藏了所有结果。</translation>
+    </message>
 </context>
 <context>
     <name>SupportPrompt</name>
@@ -1312,6 +1428,13 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/SupportPrompt.cpp" line="76"/>
         <source>Nigdy</source>
         <translation>不再提醒</translation>
+    </message>
+</context>
+<context>
+    <name>ViewerNavigation</name>
+    <message>
+        <source>Wczytywanie następnej strony...</source>
+        <translation>正在加载下一页...</translation>
     </message>
 </context>
 </TS>

@@ -125,6 +125,44 @@ QVector<Post> E621Source::parseSearchResponse(const QByteArray &data) const
     return posts;
 }
 
+QNetworkRequest E621Source::buildTagCategoriesRequest(const QStringList &tags) const
+{
+    if (tags.isEmpty())
+        return QNetworkRequest();
+    // One page holds them all: the API's largest page is 320 and posts carry
+    // far fewer tags than that.
+    const QStringList asked = tags.mid(0, 320);
+    QUrl url(m_baseUrl + QStringLiteral("/tags.json"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("search[name]"), queryValue(asked.join(QLatin1Char(','))));
+    query.addQueryItem(QStringLiteral("limit"), QString::number(asked.size()));
+    url.setQuery(query);
+
+    QNetworkRequest req(url);
+    req.setHeader(QNetworkRequest::UserAgentHeader, blairqtUserAgent());
+    return req;
+}
+
+QHash<QString, QString> E621Source::parseTagCategories(const QByteArray &data) const
+{
+    // e621's numbers: 0 general, 1 artist, 2 contributor, 3 copyright,
+    // 4 character, 5 species, 6 invalid, 7 meta, 8 lore.
+    static const QHash<int, QString> kinds = {
+        {0, QStringLiteral("general")}, {1, QStringLiteral("artist")}, {2, QStringLiteral("artist")},
+        {3, QStringLiteral("copyright")}, {4, QStringLiteral("character")}, {5, QStringLiteral("species")},
+        {7, QStringLiteral("meta")}, {8, QStringLiteral("lore")},
+    };
+    QHash<QString, QString> categories;
+    for (const QJsonValue &v : QJsonDocument::fromJson(data).array()) {
+        const QJsonObject o = v.toObject();
+        const QString name = o.value(QStringLiteral("name")).toString();
+        const QString kind = kinds.value(o.value(QStringLiteral("category")).toInt(-1));
+        if (!name.isEmpty() && !kind.isEmpty())
+            categories.insert(name, kind);
+    }
+    return categories;
+}
+
 QNetworkRequest E621Source::buildTagSuggestRequest(const QString &prefix) const
 {
     QUrl url(m_baseUrl + QStringLiteral("/tags/autocomplete.json"));

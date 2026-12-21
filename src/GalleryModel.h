@@ -30,6 +30,7 @@ public:
     const Post &postAt(int row) const { return m_posts.at(row); }
     // After the post's tags were edited in the library.
     void setPostTags(int row, const QStringList &tags);
+    void setPostTagCategories(int row, const QHash<QString, QString> &categories);
     QPixmap thumbnailAt(int row) const;
     void setThumbnail(int row, const QPixmap &pixmap);
     void markThumbnailRequested(int row);

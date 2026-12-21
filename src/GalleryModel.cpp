@@ -90,6 +90,13 @@ void GalleryModel::setPostTags(int row, const QStringList &tags)
     emit dataChanged(changed, changed);
 }
 
+void GalleryModel::setPostTagCategories(int row, const QHash<QString, QString> &categories)
+{
+    if (row < 0 || row >= m_posts.size())
+        return;
+    m_posts[row].tagCategories = categories;
+}
+
 void GalleryModel::markThumbnailRequested(int row)
 {
     if (row < 0 || row >= m_requested.size())

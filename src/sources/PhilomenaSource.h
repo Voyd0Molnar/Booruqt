@@ -21,6 +21,17 @@ public:
 
     QNetworkRequest buildSearchRequest(const QString &tags, int page, int perPage) const override;
     QVector<Post> parseSearchResponse(const QByteArray &data) const override;
+    // Philomena rates with tags: "safe" is one, and a safe post can still be
+    // tagged grimdark or grotesque.
+    QString safeOnlyTerms() const override
+    {
+        return QStringLiteral("safe -grimdark -semi-grimdark -grotesque");
+    }
+    bool isSafePost(const Post &post) const override
+    {
+        return post.rating == QStringLiteral("safe") && !post.tags.contains(QStringLiteral("grimdark"))
+            && !post.tags.contains(QStringLiteral("semi-grimdark")) && !post.tags.contains(QStringLiteral("grotesque"));
+    }
 
     // Verified against the live API: "-tag" excludes server-side.
     bool supportsTagExclusion() const override { return true; }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(blairqt VERSION 1.2.11 LANGUAGES CXX)
+project(blairqt VERSION 1.3.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -28,6 +28,8 @@ add_executable(blairqt
     src/HtmlEntities.h
     src/Blacklist.h
     src/Blacklist.cpp
+    src/SavedSearches.h
+    src/SavedSearches.cpp
     src/TagLineEdit.h
     src/TagLineEdit.cpp
     src/GalleryModel.h
@@ -75,6 +77,8 @@ add_executable(blairqt
     src/DetailsPanel.cpp
     src/ImageViewerDialog.h
     src/ImageViewerDialog.cpp
+    src/ViewerNavigation.h
+    src/ViewerNavigation.cpp
     src/FolderAccessGuard.h
     src/FolderAccessGuard.cpp
     src/ThemeManager.h
@@ -242,6 +246,7 @@ if(BUILD_TESTING)
     add_executable(blairqt_tests
         tests/test_logic.cpp
         src/Blacklist.cpp
+        src/SavedSearches.cpp
         src/TagLineEdit.cpp
         src/LibraryDatabase.cpp
         src/sources/GelbooruSource.cpp
@@ -266,6 +271,9 @@ if(BUILD_TESTING)
         src/SourceDetector.cpp
         src/AddSourceDialog.cpp
         src/SearchTab.cpp
+        src/DetailsPanel.cpp
+        src/ImageViewerDialog.cpp
+        src/ViewerNavigation.cpp
         src/LibraryTab.cpp
         src/LibraryImport.cpp
         src/SupportPrompt.cpp
@@ -275,7 +283,7 @@ if(BUILD_TESTING)
     if(MSVC)
         target_compile_options(blairqt_tests PRIVATE /utf-8)
     endif()
-    target_link_libraries(blairqt_tests PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::Concurrent Qt6::Multimedia)
+    target_link_libraries(blairqt_tests PRIVATE Qt6::Widgets Qt6::Network Qt6::Sql Qt6::Concurrent Qt6::Multimedia Qt6::MultimediaWidgets)
     add_test(NAME logic COMMAND blairqt_tests)
     set_tests_properties(logic PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()

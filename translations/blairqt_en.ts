@@ -274,6 +274,18 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <source>Pobrano</source>
+        <translation>Downloaded</translation>
+    </message>
+    <message>
+        <source>Pobieranie...</source>
+        <translation>Downloading...</translation>
+    </message>
+    <message>
+        <source>Pobierz</source>
+        <translation>Download</translation>
+    </message>
+    <message>
         <location filename="../src/DownloadManager.cpp" line="113"/>
         <source>nie można utworzyć folderu pobierania %1</source>
         <translation>cannot create the download folder %1</translation>
@@ -315,6 +327,14 @@
 </context>
 <context>
     <name>ImageViewerDialog</name>
+    <message>
+        <source>Następny (→)</source>
+        <translation>Next (→)</translation>
+    </message>
+    <message>
+        <source>Poprzedni (←)</source>
+        <translation>Previous (←)</translation>
+    </message>
     <message>
         <location filename="../src/ImageViewerDialog.cpp" line="57"/>
         <source>Błąd wczytywania: %1</source>
@@ -376,6 +396,50 @@
 </context>
 <context>
     <name>LibraryTab</name>
+    <message>
+        <source>Foldery</source>
+        <translation>Folders</translation>
+    </message>
+    <message>
+        <source>Foldery: %1</source>
+        <translation>Folders: %1</translation>
+    </message>
+    <message>
+        <source>Pokaż albo schowaj listę folderów</source>
+        <translation>Show or hide the folder list</translation>
+    </message>
+    <message>
+        <source>Rozmiar miniatur</source>
+        <translation>Thumbnail size</translation>
+    </message>
+    <message>
+        <source>Nowy podfolder...</source>
+        <translation>New subfolder...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę...</source>
+        <translation>Rename...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę folderu</source>
+        <translation>Rename folder</translation>
+    </message>
+    <message>
+        <source>Nazwa folderu nie może zaczynać się od kropki.</source>
+        <translation>A folder name cannot start with a dot.</translation>
+    </message>
+    <message>
+        <source>Folder &quot;%1&quot; już istnieje.</source>
+        <translation>Folder &quot;%1&quot; already exists.</translation>
+    </message>
+    <message>
+        <source>Nie udało się zmienić nazwy folderu &quot;%1&quot;. Może jest w użyciu albo brakuje uprawnień.</source>
+        <translation>Could not rename folder &quot;%1&quot;. It may be in use, or permissions are missing.</translation>
+    </message>
+    <message>
+        <source>Zmieniono nazwę folderu &quot;%1&quot; na &quot;%2&quot;.</source>
+        <translation>Renamed folder &quot;%1&quot; to &quot;%2&quot;.</translation>
+    </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="408"/>
         <source>Główny folder biblioteki - tu trafiają pobrane pliki:</source>
@@ -530,21 +594,6 @@ Tags for all imported files (optional, separated by spaces):</translation>
         <translation>Show in file manager</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="217"/>
-        <source>Rozmiar miniatur:</source>
-        <translation>Thumbnail size:</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="206"/>
-        <source>Szukaj w bibliotece</source>
-        <translation>Search library</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="207"/>
-        <source>Wczytaj więcej</source>
-        <translation>Load more</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="846"/>
         <source>Usuń z dysku i biblioteki (%1)</source>
         <translation>Delete from disk and library (%1)</translation>
@@ -565,11 +614,6 @@ Tags for all imported files (optional, separated by spaces):</translation>
         <translation>Deleted %1 file(s) (%2 total in library).</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="190"/>
-        <source>Folder:</source>
-        <translation>Folder:</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="195"/>
         <location filename="../src/LibraryTab.cpp" line="821"/>
         <source>Nowy folder...</source>
@@ -579,12 +623,6 @@ Tags for all imported files (optional, separated by spaces):</translation>
         <location filename="../src/LibraryTab.cpp" line="469"/>
         <source>(wszystkie foldery)</source>
         <translation>(all folders)</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="235"/>
-        <location filename="../src/LibraryTab.cpp" line="470"/>
-        <source>(folder główny)</source>
-        <translation>(root folder)</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="564"/>
@@ -666,16 +704,6 @@ Tags for all imported files (optional, separated by spaces):</translation>
         <location filename="../src/LibraryTab.cpp" line="693"/>
         <source>Usunięto pusty folder &quot;%1&quot;.</source>
         <translation>Deleted the empty folder &quot;%1&quot;.</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="192"/>
-        <source>Widok drzewa</source>
-        <translation>Tree view</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="194"/>
-        <source>z podfolderami</source>
-        <translation>with subfolders</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="615"/>
@@ -787,6 +815,30 @@ No - the files stay where they are and are only visible under &quot;(all folders
         <location filename="../src/LibraryTab.cpp" line="1284"/>
         <source>Przywrócono oryginalne tagi: %1.</source>
         <translation>Original tags restored: %1.</translation>
+    </message>
+    <message>
+        <source>Najnowsze</source>
+        <translation>Newest</translation>
+    </message>
+    <message>
+        <source>Najstarsze</source>
+        <translation>Oldest</translation>
+    </message>
+    <message>
+        <source>Najwyżej oceniane</source>
+        <translation>Highest score</translation>
+    </message>
+    <message>
+        <source>Największa rozdzielczość</source>
+        <translation>Largest resolution</translation>
+    </message>
+    <message>
+        <source>Losowo</source>
+        <translation>Random</translation>
+    </message>
+    <message>
+        <source>Kolejność wyników w bibliotece</source>
+        <translation>Order of the library results</translation>
     </message>
 </context>
 <context>
@@ -973,6 +1025,14 @@ No - the files stay where they are and are only visible under &quot;(all folders
         <location filename="../src/MainWindow.cpp" line="486"/>
         <source>Zastosowano motyw: %1</source>
         <translation>Applied theme: %1</translation>
+    </message>
+    <message>
+        <source>Tylko bezpieczne treści</source>
+        <translation>Safe content only</translation>
+    </message>
+    <message>
+        <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
+        <translation>Asks every source for posts rated general/safe only and hides the rest, posts without a rating included</translation>
     </message>
 </context>
 <context>
@@ -1285,6 +1345,62 @@ No - the files stay where they are and are only visible under &quot;(all folders
         <source>Szczegóły w logu sieciowym.</source>
         <translation>Details in the network log.</translation>
     </message>
+    <message>
+        <source>Zapisane</source>
+        <translation>Saved</translation>
+    </message>
+    <message>
+        <source>Zapisane wyszukiwania: tagi razem ze źródłami</source>
+        <translation>Saved searches: the tags together with their sources</translation>
+    </message>
+    <message>
+        <source>(wszystko)</source>
+        <translation>(everything)</translation>
+    </message>
+    <message>
+        <source>Brak zapisanych wyszukiwań</source>
+        <translation>No saved searches</translation>
+    </message>
+    <message>
+        <source>Zapisz bieżące wyszukiwanie...</source>
+        <translation>Save current search...</translation>
+    </message>
+    <message>
+        <source>Usuń zapisane</source>
+        <translation>Delete saved</translation>
+    </message>
+    <message>
+        <source>Zapisz wyszukiwanie</source>
+        <translation>Save search</translation>
+    </message>
+    <message>
+        <source>Nazwa:</source>
+        <translation>Name:</translation>
+    </message>
+    <message>
+        <source>Wyszukiwanie &quot;%1&quot; już istnieje. Zastąpić je?</source>
+        <translation>A search named &quot;%1&quot; already exists. Replace it?</translation>
+    </message>
+    <message>
+        <source>Zapisano wyszukiwanie &quot;%1&quot;.</source>
+        <translation>Saved the search &quot;%1&quot;.</translation>
+    </message>
+    <message>
+        <source>Źródeł zapisanego wyszukiwania &quot;%1&quot; nie ma już na liście.</source>
+        <translation>The sources of the saved search &quot;%1&quot; are no longer on the list.</translation>
+    </message>
+    <message>
+        <source>- ukryto %1 bez bezpiecznej oceny</source>
+        <translation>- %1 hidden without a safe rating</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukrył tryb &quot;tylko bezpieczne&quot; (%1): nie miały bezpiecznej oceny.</source>
+        <translation>&quot;Safe content only&quot; hid every result (%1): none had a safe rating.</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukryły czarna lista (%1) i tryb &quot;tylko bezpieczne&quot; (%2).</source>
+        <translation>The blacklist (%1) and &quot;Safe content only&quot; (%2) hid every result.</translation>
+    </message>
 </context>
 <context>
     <name>SupportPrompt</name>
@@ -1312,6 +1428,13 @@ No - the files stay where they are and are only visible under &quot;(all folders
         <location filename="../src/SupportPrompt.cpp" line="76"/>
         <source>Nigdy</source>
         <translation>Never</translation>
+    </message>
+</context>
+<context>
+    <name>ViewerNavigation</name>
+    <message>
+        <source>Wczytywanie następnej strony...</source>
+        <translation>Loading the next page...</translation>
     </message>
 </context>
 </TS>

@@ -13,6 +13,8 @@
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QDateTime>
+#include <QJsonObject>
+#include <QJsonDocument>
 #include <QDebug>
 #include <QStringList>
 #include <QUrl>
@@ -65,6 +67,9 @@ Post postFromQuery(const QSqlQuery &q)
     p.artistSourceUrl = q.value(QStringLiteral("source_url")).toString();
     p.postPageUrl = q.value(QStringLiteral("post_page_url")).toString();
     p.tags = q.value(QStringLiteral("tags")).toString().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    const QJsonObject kinds = QJsonDocument::fromJson(q.value(QStringLiteral("tag_categories")).toByteArray()).object();
+    for (auto it = kinds.constBegin(); it != kinds.constEnd(); ++it)
+        p.tagCategories.insert(it.key(), it.value().toString());
     return p;
 }
 
@@ -119,20 +124,27 @@ void LibraryDatabase::ensureSchema()
         "  post_page_url TEXT,"
         "  tags TEXT,"
         "  downloaded_at TEXT NOT NULL,"
-        "  original_tags TEXT"
+        "  original_tags TEXT,"
+        "  tag_categories TEXT"
         ")"));
 
     // Added after schema 2 without a version bump: the column is optional
     // for every older reader, which simply does not see it.
+    // tag_categories likewise (1.3.0): a JSON object, tag -> kind.
     bool hasOriginalTags = false;
+    bool hasTagCategories = false;
     q.exec(QStringLiteral("PRAGMA table_info(posts)"));
     while (q.next()) {
         if (q.value(1).toString() == QStringLiteral("original_tags"))
             hasOriginalTags = true;
+        if (q.value(1).toString() == QStringLiteral("tag_categories"))
+            hasTagCategories = true;
     }
     q.finish();
     if (!hasOriginalTags && !q.exec(QStringLiteral("ALTER TABLE posts ADD COLUMN original_tags TEXT")))
         qWarning() << "LibraryDatabase: adding original_tags failed:" << q.lastError().text();
+    if (!hasTagCategories && !q.exec(QStringLiteral("ALTER TABLE posts ADD COLUMN tag_categories TEXT")))
+        qWarning() << "LibraryDatabase: adding tag_categories failed:" << q.lastError().text();
 
     q.exec(QStringLiteral("PRAGMA user_version"));
     const int version = q.next() ? q.value(0).toInt() : 0;
@@ -234,14 +246,16 @@ void LibraryDatabase::addOrUpdatePost(const Post &post, const QString &filePath)
     QSqlQuery q(m_db);
     q.prepare(QStringLiteral(
         "INSERT INTO posts (source, post_id, file_path, file_url, preview_url, rating, score, "
-        "                   width, height, source_url, post_page_url, tags, downloaded_at) "
+        "                   width, height, source_url, post_page_url, tags, downloaded_at, tag_categories) "
         "VALUES (:source, :post_id, :file_path, :file_url, :preview_url, :rating, :score, "
-        "        :width, :height, :source_url, :post_page_url, :tags, :downloaded_at) "
+        "        :width, :height, :source_url, :post_page_url, :tags, :downloaded_at, :tag_categories) "
         "ON CONFLICT(file_path) DO UPDATE SET "
         "  source=excluded.source, post_id=excluded.post_id, file_url=excluded.file_url, "
         "  preview_url=excluded.preview_url, rating=excluded.rating, score=excluded.score, "
         "  width=excluded.width, height=excluded.height, source_url=excluded.source_url, "
         "  post_page_url=excluded.post_page_url, downloaded_at=excluded.downloaded_at, "
+        // Kinds known once stay known when a later download has none.
+        "  tag_categories=COALESCE(excluded.tag_categories, posts.tag_categories), "
         // Tags the user edited stay; what the site says now becomes the
         // originals they can go back to.
         "  tags=CASE WHEN posts.original_tags IS NULL THEN excluded.tags ELSE posts.tags END, "
@@ -260,6 +274,15 @@ void LibraryDatabase::addOrUpdatePost(const Post &post, const QString &filePath)
     q.bindValue(QStringLiteral(":post_page_url"), post.postPageUrl);
     q.bindValue(QStringLiteral(":tags"), tags);
     q.bindValue(QStringLiteral(":downloaded_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+    if (post.tagCategories.isEmpty()) {
+        q.bindValue(QStringLiteral(":tag_categories"), QVariant(QMetaType::fromType<QString>()));
+    } else {
+        QJsonObject kinds;
+        for (auto it = post.tagCategories.constBegin(); it != post.tagCategories.constEnd(); ++it)
+            kinds.insert(it.key(), it.value());
+        q.bindValue(QStringLiteral(":tag_categories"),
+                    QString::fromUtf8(QJsonDocument(kinds).toJson(QJsonDocument::Compact)));
+    }
 
     if (!q.exec()) {
         qWarning() << "LibraryDatabase: insert failed:" << q.lastError().text();
@@ -286,7 +309,9 @@ void LibraryDatabase::addOrUpdatePost(const Post &post, const QString &filePath)
 }
 
 QVector<Post> LibraryDatabase::search(const QString &tagQuery, int limit, qint64 beforeId,
-                                      const QString &dirFilter, bool includeSubdirs) const
+                                      const QString &dirFilter, bool includeSubdirs,
+                                      Sort sort, int offset, quint32 seed,
+                                      const QString &tagPrefix) const
 {
     QVector<Post> results;
     if (!m_db.isOpen())
@@ -330,11 +355,15 @@ QVector<Post> LibraryDatabase::search(const QString &tagQuery, int limit, qint64
     QStringList where;
     if (!ordered.isEmpty())
         where << QStringLiteral("first.tag = :tag0");
-    if (beforeId > 0)
+    const bool keyed = sort == Sort::Newest;
+    if (keyed && beforeId > 0)
         where << idColumn + QStringLiteral(" < :before_id");
     for (int i = 1; i < ordered.size(); ++i) {
         where << QStringLiteral("EXISTS (SELECT 1 FROM post_tags WHERE tag = :tag%1 AND post_id = first.post_id)")
                      .arg(i);
+    }
+    if (!tagPrefix.isEmpty()) {
+        where << idColumn + QStringLiteral(" IN (SELECT post_id FROM post_tags WHERE tag LIKE :tag_prefix ESCAPE '\\')");
     }
     if (!dirPrefix.isEmpty()) {
         // substr() instead of LIKE: LIKE ignores ASCII case, and on Linux
@@ -355,12 +384,44 @@ QVector<Post> LibraryDatabase::search(const QString &tagQuery, int limit, qint64
         : QStringLiteral("SELECT posts.* FROM post_tags AS first CROSS JOIN posts ON posts.id = first.post_id");
     if (!where.isEmpty())
         sql += QStringLiteral(" WHERE ") + where.join(QStringLiteral(" AND "));
-    sql += QStringLiteral(" ORDER BY ") + idColumn + QStringLiteral(" DESC LIMIT :limit");
+    switch (sort) {
+    case Sort::Newest:
+        sql += QStringLiteral(" ORDER BY ") + idColumn + QStringLiteral(" DESC");
+        break;
+    case Sort::Oldest:
+        sql += QStringLiteral(" ORDER BY ") + idColumn + QStringLiteral(" ASC");
+        break;
+    case Sort::Score:
+        sql += QStringLiteral(" ORDER BY COALESCE(posts.score, 0) DESC, ") + idColumn + QStringLiteral(" DESC");
+        break;
+    case Sort::Resolution:
+        sql += QStringLiteral(" ORDER BY COALESCE(posts.width, 0) * COALESCE(posts.height, 0) DESC, ")
+            + idColumn + QStringLiteral(" DESC");
+        break;
+    case Sort::Random:
+        // A square modulo a prime scatters the ids however small they or the
+        // seed are; the same seed gives the same order on every page. Both
+        // factors stay below 2^31, so the product fits SQLite's integers.
+        sql += QStringLiteral(" ORDER BY ((%1 * 48271 + :seed_a) % 2147483647)"
+                              " * ((%1 * 48271 + :seed_b) % 2147483647) % 2147483647, %1").arg(idColumn);
+        break;
+    }
+    sql += QStringLiteral(" LIMIT :limit");
+    if (!keyed)
+        sql += QStringLiteral(" OFFSET :offset");
 
     QSqlQuery q(m_db);
     q.prepare(sql);
-    if (beforeId > 0)
+    if (keyed && beforeId > 0)
         q.bindValue(QStringLiteral(":before_id"), beforeId);
+    if (!keyed)
+        q.bindValue(QStringLiteral(":offset"), qMax(0, offset));
+    if (sort == Sort::Random) {
+        q.bindValue(QStringLiteral(":seed_a"), qint64(seed));
+        q.bindValue(QStringLiteral(":seed_b"), qint64(seed));
+    }
+    if (!tagPrefix.isEmpty())
+        q.bindValue(QStringLiteral(":tag_prefix"), escapeLike(tagPrefix) + QLatin1Char('%'));
     for (int i = 0; i < ordered.size(); ++i)
         q.bindValue(QStringLiteral(":tag%1").arg(i), ordered.at(i));
     if (!dirPrefix.isEmpty()) {
@@ -547,6 +608,20 @@ QStringList LibraryDatabase::suggestTags(const QString &prefix, int limit) const
     return tags;
 }
 
+QStringList LibraryDatabase::filePaths() const
+{
+    QStringList paths;
+    if (!m_db.isOpen())
+        return paths;
+    QSqlQuery q(m_db);
+    q.setForwardOnly(true);
+    if (q.exec(QStringLiteral("SELECT file_path FROM posts"))) {
+        while (q.next())
+            paths.append(q.value(0).toString());
+    }
+    return paths;
+}
+
 int LibraryDatabase::count() const
 {
     if (!m_db.isOpen())
@@ -614,20 +689,25 @@ void LibraryDatabase::updatePostPath(const QString &oldPath, const QString &newP
     movePath(oldPath, newPath);
 }
 
-void LibraryDatabase::updatePostPaths(const QVector<QPair<QString, QString>> &moves)
+bool LibraryDatabase::updatePostPaths(const QVector<QPair<QString, QString>> &moves)
 {
-    if (!m_db.isOpen() || moves.isEmpty())
-        return;
+    if (moves.isEmpty())
+        return true;
+    if (!m_db.isOpen())
+        return false;
     if (!m_db.transaction()) {
         qWarning() << "LibraryDatabase: could not start a transaction:" << m_db.lastError().text();
-        return;
+        return false;
     }
 
     for (const QPair<QString, QString> &move : moves) {
         if (!movePath(move.first, move.second)) {
             m_db.rollback();
-            return;
+            return false;
         }
     }
-    m_db.commit();
+    if (m_db.commit())
+        return true;
+    m_db.rollback();
+    return false;
 }

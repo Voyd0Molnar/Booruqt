@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QString>
 #include <QStringList>
 #include <QUrl>
@@ -15,6 +16,10 @@ struct Post {
     QString id;
     QString sourceName;
     QStringList tags;
+    // What kind of tag each is, where the site says: "artist", "copyright",
+    // "character", "species", "meta", "lore" or "general". Tags missing here
+    // have no known kind; most sites give none.
+    QHash<QString, QString> tagCategories;
     QString rating;
     int score = 0;
     int width = 0;

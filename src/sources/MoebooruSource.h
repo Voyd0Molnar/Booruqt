@@ -21,6 +21,7 @@ public:
 
     QNetworkRequest buildSearchRequest(const QString &tags, int page, int perPage) const override;
     QVector<Post> parseSearchResponse(const QByteArray &data) const override;
+    QString safeOnlyTerms() const override { return QStringLiteral("rating:s"); }
 
     // Verified against the live API: "-tag" excludes server-side.
     bool supportsTagExclusion() const override { return true; }

@@ -21,6 +21,14 @@ public:
 
     QNetworkRequest buildSearchRequest(const QString &tags, int page, int perPage) const override;
     QVector<Post> parseSearchResponse(const QByteArray &data) const override;
+    // Verified live: "rating:g" does not count toward the two-tag limit of
+    // an account without a login. Danbooru's "s" is "sensitive", not safe.
+    QString safeOnlyTerms() const override { return QStringLiteral("rating:g"); }
+    bool isSafePost(const Post &post) const override
+    {
+        const QString r = post.rating.trimmed().toLower();
+        return r == QStringLiteral("g") || r == QStringLiteral("general");
+    }
 
     QNetworkRequest buildTagSuggestRequest(const QString &prefix) const override;
     QStringList parseTagSuggestions(const QByteArray &data) const override;

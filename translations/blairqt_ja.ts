@@ -274,6 +274,18 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <source>Pobrano</source>
+        <translation>ダウンロード済み</translation>
+    </message>
+    <message>
+        <source>Pobieranie...</source>
+        <translation>ダウンロード中...</translation>
+    </message>
+    <message>
+        <source>Pobierz</source>
+        <translation>ダウンロード</translation>
+    </message>
+    <message>
         <location filename="../src/DownloadManager.cpp" line="113"/>
         <source>nie można utworzyć folderu pobierania %1</source>
         <translation>ダウンロードフォルダー %1 を作成できません</translation>
@@ -315,6 +327,14 @@
 </context>
 <context>
     <name>ImageViewerDialog</name>
+    <message>
+        <source>Następny (→)</source>
+        <translation>次へ (→)</translation>
+    </message>
+    <message>
+        <source>Poprzedni (←)</source>
+        <translation>前へ (←)</translation>
+    </message>
     <message>
         <location filename="../src/ImageViewerDialog.cpp" line="57"/>
         <source>Błąd wczytywania: %1</source>
@@ -376,6 +396,50 @@
 </context>
 <context>
     <name>LibraryTab</name>
+    <message>
+        <source>Foldery</source>
+        <translation>フォルダー</translation>
+    </message>
+    <message>
+        <source>Foldery: %1</source>
+        <translation>フォルダー: %1</translation>
+    </message>
+    <message>
+        <source>Pokaż albo schowaj listę folderów</source>
+        <translation>フォルダー一覧の表示/非表示</translation>
+    </message>
+    <message>
+        <source>Rozmiar miniatur</source>
+        <translation>サムネイルのサイズ</translation>
+    </message>
+    <message>
+        <source>Nowy podfolder...</source>
+        <translation>新しいサブフォルダー...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę...</source>
+        <translation>名前の変更...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę folderu</source>
+        <translation>フォルダー名の変更</translation>
+    </message>
+    <message>
+        <source>Nazwa folderu nie może zaczynać się od kropki.</source>
+        <translation>フォルダー名の先頭にドットは使えません。</translation>
+    </message>
+    <message>
+        <source>Folder &quot;%1&quot; już istnieje.</source>
+        <translation>フォルダー &quot;%1&quot; は既にあります。</translation>
+    </message>
+    <message>
+        <source>Nie udało się zmienić nazwy folderu &quot;%1&quot;. Może jest w użyciu albo brakuje uprawnień.</source>
+        <translation>フォルダー &quot;%1&quot; の名前を変更できませんでした。使用中か、権限がない可能性があります。</translation>
+    </message>
+    <message>
+        <source>Zmieniono nazwę folderu &quot;%1&quot; na &quot;%2&quot;.</source>
+        <translation>フォルダー &quot;%1&quot; の名前を &quot;%2&quot; に変更しました。</translation>
+    </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="408"/>
         <source>Główny folder biblioteki - tu trafiają pobrane pliki:</source>
@@ -530,21 +594,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>ファイルマネージャーで表示</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="217"/>
-        <source>Rozmiar miniatur:</source>
-        <translation>サムネイルサイズ:</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="206"/>
-        <source>Szukaj w bibliotece</source>
-        <translation>ライブラリを検索</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="207"/>
-        <source>Wczytaj więcej</source>
-        <translation>さらに読み込む</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="846"/>
         <source>Usuń z dysku i biblioteki (%1)</source>
         <translation>ディスクとライブラリから削除（%1）</translation>
@@ -565,11 +614,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>%1 件のファイルを削除しました（ライブラリ内の合計 %2 件）。</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="190"/>
-        <source>Folder:</source>
-        <translation>フォルダー:</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="195"/>
         <location filename="../src/LibraryTab.cpp" line="821"/>
         <source>Nowy folder...</source>
@@ -579,12 +623,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <location filename="../src/LibraryTab.cpp" line="469"/>
         <source>(wszystkie foldery)</source>
         <translation>（すべてのフォルダー）</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="235"/>
-        <location filename="../src/LibraryTab.cpp" line="470"/>
-        <source>(folder główny)</source>
-        <translation>（ルートフォルダー）</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="564"/>
@@ -666,16 +704,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <location filename="../src/LibraryTab.cpp" line="693"/>
         <source>Usunięto pusty folder &quot;%1&quot;.</source>
         <translation>空のフォルダー「%1」を削除しました。</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="192"/>
-        <source>Widok drzewa</source>
-        <translation>ツリー表示</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="194"/>
-        <source>z podfolderami</source>
-        <translation>サブフォルダーを含む</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="615"/>
@@ -787,6 +815,30 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/LibraryTab.cpp" line="1284"/>
         <source>Przywrócono oryginalne tagi: %1.</source>
         <translation>元のタグに戻しました: %1 件。</translation>
+    </message>
+    <message>
+        <source>Najnowsze</source>
+        <translation>新しい順</translation>
+    </message>
+    <message>
+        <source>Najstarsze</source>
+        <translation>古い順</translation>
+    </message>
+    <message>
+        <source>Najwyżej oceniane</source>
+        <translation>スコアが高い順</translation>
+    </message>
+    <message>
+        <source>Największa rozdzielczość</source>
+        <translation>解像度が高い順</translation>
+    </message>
+    <message>
+        <source>Losowo</source>
+        <translation>ランダム</translation>
+    </message>
+    <message>
+        <source>Kolejność wyników w bibliotece</source>
+        <translation>ライブラリの結果の並び順</translation>
     </message>
 </context>
 <context>
@@ -973,6 +1025,14 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/MainWindow.cpp" line="486"/>
         <source>Zastosowano motyw: %1</source>
         <translation>テーマを適用しました: %1</translation>
+    </message>
+    <message>
+        <source>Tylko bezpieczne treści</source>
+        <translation>安全なコンテンツのみ</translation>
+    </message>
+    <message>
+        <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
+        <translation>各ソースに general/safe 評価の投稿だけを求め、評価のない投稿を含め残りを非表示にします</translation>
     </message>
 </context>
 <context>
@@ -1285,6 +1345,62 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <source>Szczegóły w logu sieciowym.</source>
         <translation>詳細はネットワークログにあります。</translation>
     </message>
+    <message>
+        <source>Zapisane</source>
+        <translation>保存済み</translation>
+    </message>
+    <message>
+        <source>Zapisane wyszukiwania: tagi razem ze źródłami</source>
+        <translation>保存した検索：タグとそのソースをまとめて</translation>
+    </message>
+    <message>
+        <source>(wszystko)</source>
+        <translation>（すべて）</translation>
+    </message>
+    <message>
+        <source>Brak zapisanych wyszukiwań</source>
+        <translation>保存した検索はありません</translation>
+    </message>
+    <message>
+        <source>Zapisz bieżące wyszukiwanie...</source>
+        <translation>現在の検索を保存...</translation>
+    </message>
+    <message>
+        <source>Usuń zapisane</source>
+        <translation>保存した検索を削除</translation>
+    </message>
+    <message>
+        <source>Zapisz wyszukiwanie</source>
+        <translation>検索を保存</translation>
+    </message>
+    <message>
+        <source>Nazwa:</source>
+        <translation>名前：</translation>
+    </message>
+    <message>
+        <source>Wyszukiwanie &quot;%1&quot; już istnieje. Zastąpić je?</source>
+        <translation>「%1」という検索はすでにあります。置き換えますか？</translation>
+    </message>
+    <message>
+        <source>Zapisano wyszukiwanie &quot;%1&quot;.</source>
+        <translation>検索「%1」を保存しました。</translation>
+    </message>
+    <message>
+        <source>Źródeł zapisanego wyszukiwania &quot;%1&quot; nie ma już na liście.</source>
+        <translation>保存した検索「%1」のソースはもう一覧にありません。</translation>
+    </message>
+    <message>
+        <source>- ukryto %1 bez bezpiecznej oceny</source>
+        <translation>- 安全な評価のない %1 件を非表示</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukrył tryb &quot;tylko bezpieczne&quot; (%1): nie miały bezpiecznej oceny.</source>
+        <translation>「安全なコンテンツのみ」がすべての結果を非表示にしました（%1 件）：安全な評価のものがありません。</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukryły czarna lista (%1) i tryb &quot;tylko bezpieczne&quot; (%2).</source>
+        <translation>ブラックリスト（%1 件）と「安全なコンテンツのみ」（%2 件）がすべての結果を非表示にしました。</translation>
+    </message>
 </context>
 <context>
     <name>SupportPrompt</name>
@@ -1312,6 +1428,13 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/SupportPrompt.cpp" line="76"/>
         <source>Nigdy</source>
         <translation>今後表示しない</translation>
+    </message>
+</context>
+<context>
+    <name>ViewerNavigation</name>
+    <message>
+        <source>Wczytywanie następnej strony...</source>
+        <translation>次のページを読み込み中...</translation>
     </message>
 </context>
 </TS>

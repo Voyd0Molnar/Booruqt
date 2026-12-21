@@ -27,6 +27,7 @@ class DownloadManager;
 class DetailsPanel;
 class SearchTab;
 class LibraryTab;
+class BrowsableGallery;
 
 // The window around the two tabs: the settings menu, the status bar, the
 // network log and details docks, themes and the interface language.
@@ -51,7 +52,7 @@ private slots:
     void openThemeFile();
     void pickCuratedTheme();
 
-    void onZoomRequested(const QString &url, bool video, const QString &title);
+    void onZoomRequested(const Post &post);
     void onDetailsDownloadRequested(const Post &post);
 
     void changeLanguage(const QString &langCode);
@@ -64,6 +65,9 @@ private:
     void buildLanguageMenu(QMenu *settingsMenu);
     void applyThemeIconSize();
     void showPostInDetailsPanel(const Post &post, const QPixmap &preview);
+    // Connects a tab whose posts the details panel and the viewer show.
+    template<typename Tab> void connectGallery(Tab *tab);
+    void refreshDetailsDownloadText();
     void saveWindowLayout();
 
     SourceManager m_sourceManager;
@@ -82,4 +86,6 @@ private:
     // Details panel for the last-clicked post.
     DetailsPanel *m_detailsPanel;
     QDockWidget *m_detailsDock;
+    // The grid that post was clicked in, where the viewer's arrows lead.
+    BrowsableGallery *m_detailsGallery = nullptr;
 };

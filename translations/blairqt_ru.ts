@@ -274,6 +274,18 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <source>Pobrano</source>
+        <translation>Скачано</translation>
+    </message>
+    <message>
+        <source>Pobieranie...</source>
+        <translation>Скачивание...</translation>
+    </message>
+    <message>
+        <source>Pobierz</source>
+        <translation>Скачать</translation>
+    </message>
+    <message>
         <location filename="../src/DownloadManager.cpp" line="113"/>
         <source>nie można utworzyć folderu pobierania %1</source>
         <translation>не удалось создать папку загрузки %1</translation>
@@ -315,6 +327,14 @@
 </context>
 <context>
     <name>ImageViewerDialog</name>
+    <message>
+        <source>Następny (→)</source>
+        <translation>Следующее (→)</translation>
+    </message>
+    <message>
+        <source>Poprzedni (←)</source>
+        <translation>Предыдущее (←)</translation>
+    </message>
     <message>
         <location filename="../src/ImageViewerDialog.cpp" line="57"/>
         <source>Błąd wczytywania: %1</source>
@@ -376,6 +396,50 @@
 </context>
 <context>
     <name>LibraryTab</name>
+    <message>
+        <source>Foldery</source>
+        <translation>Папки</translation>
+    </message>
+    <message>
+        <source>Foldery: %1</source>
+        <translation>Папки: %1</translation>
+    </message>
+    <message>
+        <source>Pokaż albo schowaj listę folderów</source>
+        <translation>Показать или скрыть список папок</translation>
+    </message>
+    <message>
+        <source>Rozmiar miniatur</source>
+        <translation>Размер миниатюр</translation>
+    </message>
+    <message>
+        <source>Nowy podfolder...</source>
+        <translation>Новая подпапка...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę...</source>
+        <translation>Переименовать...</translation>
+    </message>
+    <message>
+        <source>Zmień nazwę folderu</source>
+        <translation>Переименовать папку</translation>
+    </message>
+    <message>
+        <source>Nazwa folderu nie może zaczynać się od kropki.</source>
+        <translation>Имя папки не может начинаться с точки.</translation>
+    </message>
+    <message>
+        <source>Folder &quot;%1&quot; już istnieje.</source>
+        <translation>Папка &quot;%1&quot; уже существует.</translation>
+    </message>
+    <message>
+        <source>Nie udało się zmienić nazwy folderu &quot;%1&quot;. Może jest w użyciu albo brakuje uprawnień.</source>
+        <translation>Не удалось переименовать папку &quot;%1&quot;. Возможно, она используется или не хватает прав.</translation>
+    </message>
+    <message>
+        <source>Zmieniono nazwę folderu &quot;%1&quot; na &quot;%2&quot;.</source>
+        <translation>Папка &quot;%1&quot; переименована в &quot;%2&quot;.</translation>
+    </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="408"/>
         <source>Główny folder biblioteki - tu trafiają pobrane pliki:</source>
@@ -530,21 +594,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>Показать в файловом менеджере</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="217"/>
-        <source>Rozmiar miniatur:</source>
-        <translation>Размер миниатюр:</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="206"/>
-        <source>Szukaj w bibliotece</source>
-        <translation>Поиск в библиотеке</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="207"/>
-        <source>Wczytaj więcej</source>
-        <translation>Загрузить ещё</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="846"/>
         <source>Usuń z dysku i biblioteki (%1)</source>
         <translation>Удалить с диска и из библиотеки (%1)</translation>
@@ -565,11 +614,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>Удалено файлов: %1 (всего в библиотеке: %2).</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="190"/>
-        <source>Folder:</source>
-        <translation>Папка:</translation>
-    </message>
-    <message>
         <location filename="../src/LibraryTab.cpp" line="195"/>
         <location filename="../src/LibraryTab.cpp" line="821"/>
         <source>Nowy folder...</source>
@@ -579,12 +623,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <location filename="../src/LibraryTab.cpp" line="469"/>
         <source>(wszystkie foldery)</source>
         <translation>(все папки)</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="235"/>
-        <location filename="../src/LibraryTab.cpp" line="470"/>
-        <source>(folder główny)</source>
-        <translation>(корневая папка)</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="564"/>
@@ -666,16 +704,6 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <location filename="../src/LibraryTab.cpp" line="693"/>
         <source>Usunięto pusty folder &quot;%1&quot;.</source>
         <translation>Пустая папка «%1» удалена.</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="192"/>
-        <source>Widok drzewa</source>
-        <translation>Древовидный вид</translation>
-    </message>
-    <message>
-        <location filename="../src/LibraryTab.cpp" line="194"/>
-        <source>z podfolderami</source>
-        <translation>с подпапками</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="615"/>
@@ -787,6 +815,30 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/LibraryTab.cpp" line="1284"/>
         <source>Przywrócono oryginalne tagi: %1.</source>
         <translation>Исходные теги возвращены: %1.</translation>
+    </message>
+    <message>
+        <source>Najnowsze</source>
+        <translation>Сначала новые</translation>
+    </message>
+    <message>
+        <source>Najstarsze</source>
+        <translation>Сначала старые</translation>
+    </message>
+    <message>
+        <source>Najwyżej oceniane</source>
+        <translation>С наивысшей оценкой</translation>
+    </message>
+    <message>
+        <source>Największa rozdzielczość</source>
+        <translation>Наибольшее разрешение</translation>
+    </message>
+    <message>
+        <source>Losowo</source>
+        <translation>Случайно</translation>
+    </message>
+    <message>
+        <source>Kolejność wyników w bibliotece</source>
+        <translation>Порядок результатов в библиотеке</translation>
     </message>
 </context>
 <context>
@@ -973,6 +1025,14 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/MainWindow.cpp" line="486"/>
         <source>Zastosowano motyw: %1</source>
         <translation>Применена тема: %1</translation>
+    </message>
+    <message>
+        <source>Tylko bezpieczne treści</source>
+        <translation>Только безопасное</translation>
+    </message>
+    <message>
+        <source>Prosi każde źródło tylko o posty z oceną general/safe i ukrywa resztę, także posty bez oceny</source>
+        <translation>Запрашивает у каждого источника только посты с оценкой general/safe и скрывает остальные, включая посты без оценки</translation>
     </message>
 </context>
 <context>
@@ -1285,6 +1345,62 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <source>Szczegóły w logu sieciowym.</source>
         <translation>Подробности в сетевом журнале.</translation>
     </message>
+    <message>
+        <source>Zapisane</source>
+        <translation>Сохранённые</translation>
+    </message>
+    <message>
+        <source>Zapisane wyszukiwania: tagi razem ze źródłami</source>
+        <translation>Сохранённые поиски: теги вместе с источниками</translation>
+    </message>
+    <message>
+        <source>(wszystko)</source>
+        <translation>(всё)</translation>
+    </message>
+    <message>
+        <source>Brak zapisanych wyszukiwań</source>
+        <translation>Нет сохранённых поисков</translation>
+    </message>
+    <message>
+        <source>Zapisz bieżące wyszukiwanie...</source>
+        <translation>Сохранить текущий поиск...</translation>
+    </message>
+    <message>
+        <source>Usuń zapisane</source>
+        <translation>Удалить сохранённый</translation>
+    </message>
+    <message>
+        <source>Zapisz wyszukiwanie</source>
+        <translation>Сохранить поиск</translation>
+    </message>
+    <message>
+        <source>Nazwa:</source>
+        <translation>Название:</translation>
+    </message>
+    <message>
+        <source>Wyszukiwanie &quot;%1&quot; już istnieje. Zastąpić je?</source>
+        <translation>Поиск «%1» уже существует. Заменить его?</translation>
+    </message>
+    <message>
+        <source>Zapisano wyszukiwanie &quot;%1&quot;.</source>
+        <translation>Поиск «%1» сохранён.</translation>
+    </message>
+    <message>
+        <source>Źródeł zapisanego wyszukiwania &quot;%1&quot; nie ma już na liście.</source>
+        <translation>Источников сохранённого поиска «%1» больше нет в списке.</translation>
+    </message>
+    <message>
+        <source>- ukryto %1 bez bezpiecznej oceny</source>
+        <translation>- скрыто без безопасной оценки: %1</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukrył tryb &quot;tylko bezpieczne&quot; (%1): nie miały bezpiecznej oceny.</source>
+        <translation>Режим «Только безопасное» скрыл все результаты (%1): ни у одного нет безопасной оценки.</translation>
+    </message>
+    <message>
+        <source>Wszystkie wyniki ukryły czarna lista (%1) i tryb &quot;tylko bezpieczne&quot; (%2).</source>
+        <translation>Чёрный список (%1) и режим «Только безопасное» (%2) скрыли все результаты.</translation>
+    </message>
 </context>
 <context>
     <name>SupportPrompt</name>
@@ -1312,6 +1428,13 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <location filename="../src/SupportPrompt.cpp" line="76"/>
         <source>Nigdy</source>
         <translation>Никогда</translation>
+    </message>
+</context>
+<context>
+    <name>ViewerNavigation</name>
+    <message>
+        <source>Wczytywanie następnej strony...</source>
+        <translation>Загрузка следующей страницы...</translation>
     </message>
 </context>
 </TS>

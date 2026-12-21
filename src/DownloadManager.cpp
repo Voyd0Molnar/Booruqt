@@ -87,6 +87,29 @@ QString DownloadManager::targetFilePath(const Post &post) const
     return QDir(m_downloadDir).filePath(fileName);
 }
 
+DownloadManager::State DownloadManager::stateOf(const Post &post) const
+{
+    if (m_library) {
+        const QString knownPath = m_library->pathForPost(post.sourceName, post.id);
+        if (!knownPath.isEmpty() && QFile::exists(knownPath))
+            return State::Saved;
+    }
+    const QString path = targetFilePath(post);
+    if (m_inFlight.contains(path))
+        return State::Running;
+    return QFile::exists(path) ? State::Saved : State::Missing;
+}
+
+QString DownloadManager::buttonText(State state)
+{
+    switch (state) {
+    case State::Running: return tr("Pobieranie...");
+    case State::Saved: return tr("Pobrano");
+    case State::Missing: break;
+    }
+    return tr("Pobierz");
+}
+
 void DownloadManager::download(const Post &post)
 {
     if (post.fileUrl.isEmpty()) {

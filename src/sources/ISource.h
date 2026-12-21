@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <QHash>
 #include <QNetworkRequest>
 #include <QVector>
 #include <QString>
@@ -34,12 +35,36 @@ public:
     // The most terms one search may carry, the user's own included; 0 when
     // the site has no such limit. e621 answers HTTP 422 above 40.
     virtual int maxSearchTerms() const { return 0; }
+    // For "safe content only": terms that ask the site for safe posts only,
+    // empty when it cannot be asked (then only isSafeRating() filters).
+    virtual QString safeOnlyTerms() const { return {}; }
+    // Whether a post counts as safe, by its rating as this site writes it.
+    // No rating - the site gave none - is not safe.
+    virtual bool isSafePost(const Post &post) const
+    {
+        static const QStringList safe = {QStringLiteral("g"), QStringLiteral("general"),
+                                         QStringLiteral("s"), QStringLiteral("safe")};
+        return safe.contains(post.rating.trimmed().toLower());
+    }
 
     // True when the two calls above can take a long time - a plugin spawns a
     // process - so the caller must run them off the GUI thread. Both stay
     // synchronous; only the caller decides where they run.
     virtual bool mayBlock() const { return false; }
 
+    // Tag kinds (Post::tagCategories) the search answer did not carry, asked
+    // for separately: one request for a post being looked at. An invalid
+    // request means the site cannot be asked.
+    virtual QNetworkRequest buildTagCategoriesRequest(const QStringList &tags) const
+    {
+        Q_UNUSED(tags);
+        return QNetworkRequest();
+    }
+    virtual QHash<QString, QString> parseTagCategories(const QByteArray &data) const
+    {
+        Q_UNUSED(data);
+        return {};
+    }
     // Tag autocomplete; an invalid request means the flavor has no endpoint.
     virtual QNetworkRequest buildTagSuggestRequest(const QString &prefix) const
     {

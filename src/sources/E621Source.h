@@ -20,12 +20,18 @@ public:
 
     QNetworkRequest buildSearchRequest(const QString &tags, int page, int perPage) const override;
     QVector<Post> parseSearchResponse(const QByteArray &data) const override;
+    QString safeOnlyTerms() const override { return QStringLiteral("rating:s"); }
 
     // Verified against the live API: "-tag" excludes server-side.
     bool supportsTagExclusion() const override { return true; }
     // Verified against the live API: the 41st term gets HTTP 422, "You
     // cannot search for more than 40 tags at a time".
     int maxSearchTerms() const override { return 40; }
+
+    // Since late 2026 a post lists its tags without their kinds; tags.json
+    // still has them (verified live).
+    QNetworkRequest buildTagCategoriesRequest(const QStringList &tags) const override;
+    QHash<QString, QString> parseTagCategories(const QByteArray &data) const override;
 
     QNetworkRequest buildTagSuggestRequest(const QString &prefix) const override;
     QStringList parseTagSuggestions(const QByteArray &data) const override;

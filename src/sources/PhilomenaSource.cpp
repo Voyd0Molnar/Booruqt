@@ -80,6 +80,19 @@ QVector<Post> PhilomenaSource::parseSearchResponse(const QByteArray &data) const
         p.width = o.value(QStringLiteral("width")).toInt();
         p.height = o.value(QStringLiteral("height")).toInt();
 
+        // Philomena names the kind in the tag: "artist:name", "oc:name".
+        for (const QString &tag : std::as_const(p.tags)) {
+            const int colon = tag.indexOf(QLatin1Char(':'));
+            if (colon <= 0)
+                continue;
+            const QString prefix = tag.left(colon);
+            if (prefix == QStringLiteral("artist") || prefix == QStringLiteral("colorist")
+                || prefix == QStringLiteral("editor") || prefix == QStringLiteral("photographer"))
+                p.tagCategories.insert(tag, QStringLiteral("artist"));
+            else if (prefix == QStringLiteral("oc"))
+                p.tagCategories.insert(tag, QStringLiteral("character"));
+        }
+
         // Philomena has no single "rating" field - safety is expressed as
         // tags themselves (safe/suggestive/questionable/explicit/grimdark/...).
         static const QStringList ratingTags = {

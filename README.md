@@ -104,8 +104,8 @@ Gentoo — drop the ebuild into a local overlay:
 
 ```bash
 mkdir -p /var/db/repos/local/media-gfx/blairqt
-cp blairqt-1.2.11.ebuild /var/db/repos/local/media-gfx/blairqt/
-ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.2.11.ebuild manifest
+cp blairqt-1.3.0.ebuild /var/db/repos/local/media-gfx/blairqt/
+ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.3.0.ebuild manifest
 emerge -av media-gfx/blairqt
 ```
 
@@ -151,6 +151,10 @@ protection page (Cloudflare, Anubis, DDoS-Guard) in the way, an API that wants
 a key, too many requests, or a Gelbooru-engine site it cannot read, which the
 HTML-scrape bridge below may still manage.
 
+**Saved** keeps a search with its tags and sources under a name of its own.
+**Settings → Search → Safe content only** asks the sites for safe ratings and
+hides every post without one.
+
 Several sources can be merged into one gallery. Paging, infinite scroll and
 autoscroll are three ways to move through results; picking one disables the
 controls that stop making sense.
@@ -170,6 +174,11 @@ When a site misbehaves, that dock is the first place to look. A search that
 fails says so in the status bar — which site, and why — and the page it failed
 on is asked for again by **Load more** or **Next**, not skipped. "Host not
 found" is a DNS block: try another DNS or a VPN.
+
+In the zoom viewer, ← and → walk through the results or the library in the
+order shown, loading the next page at the end; **Download** saves the picture
+on screen. Tags in the details panel are coloured by kind (artist, character,
+series) where the site tells them apart.
 
 Video posts (WebM, MP4) play in the zoom viewer as soon as it opens, in a loop
 and without sound, and so do GIFs. **Settings → Appearance → Animated
@@ -200,8 +209,11 @@ The same file twice is noticed by its content. The folder is set in
 **Settings → Library → Download folder...**; files moved there by hand are
 found again.
 
-Search the library by tag, filter by folder, with or without subfolders.
-Tags match whole, ignoring case: `solo` does not find `solo_focus`. Zoom opens
+The folders are listed beside the grid, each with everything below it;
+**Folders** hides the list, and a right-click adds, renames or deletes one. The
+grid follows the tags as you type them. Enter makes them match whole, ignoring
+case: `solo` then does not find `solo_focus`. Sort by date, score, resolution
+or at random. Zoom opens
 local files instantly, GIFs and video included; a video's thumbnail is its
 first frame.
 

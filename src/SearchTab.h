@@ -20,9 +20,12 @@
 #include <QNetworkRequest>
 
 #include "Post.h"
+#include "ViewerNavigation.h"
 
 class QComboBox;
 class QPushButton;
+class QToolButton;
+class QMenu;
 class QListView;
 class QSlider;
 class QSpinBox;
@@ -47,11 +50,17 @@ class TagLineEdit;
 //
 // It owns its gallery, its thumbnails and its network requests. The sources,
 // the library and the downloads belong to MainWindow, which outlives the tab.
-class SearchTab : public QWidget {
+class SearchTab : public QWidget, public BrowsableGallery {
     Q_OBJECT
 public:
     SearchTab(SourceManager &sourceManager, LibraryDatabase *library,
               DownloadManager *downloadManager, QWidget *parent = nullptr);
+
+    QListView *browseView() const override { return m_galleryView; }
+    GalleryModel *browseModel() const override { return m_model; }
+    void showRow(int row) override;
+    bool canLoadMoreRows() const override;
+    void loadMoreRows() override;
 
     // Selects the saved startup sources and runs the first search. On the
     // first run it asks for them in the welcome dialog instead.
@@ -69,6 +78,8 @@ public slots:
     // Does nothing while no source is selected.
     void startNewSearch();
     void chooseStartupSources();
+    void runSavedSearch(const QString &name);
+    void searchAgain();
     void restoreDefaultSources();
     void chooseResultsPerPage();
 
@@ -78,12 +89,19 @@ signals:
     // The user moved this tab's thumbnail size slider.
     void thumbnailSizeChanged(int value);
     void postClicked(const Post &post, const QPixmap &preview);
+    // A search round ended and no other follows by itself.
+    void loadingFinished();
+    // Tag kinds asked for after the post was clicked (e621).
+    void tagCategoriesArrived(const Post &post);
 
 protected:
     // Lets Enter start a search instead of being eaten by the suggestion list.
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private slots:
+    void requestTagCategories(int row);
+    void rebuildSavedSearchesMenu();
+    void saveCurrentSearch();
     void loadNextPage();
     void onPrevPage();
     void onNextPage();
@@ -146,6 +164,8 @@ private:
     QPushButton *m_deleteSourceButton;
     TagLineEdit *m_tagsEdit;
     QPushButton *m_searchButton;
+    QToolButton *m_savedSearchesButton = nullptr;
+    QMenu *m_savedSearchesMenu = nullptr;
     QPushButton *m_loadMoreButton;
     QListView *m_galleryView;
     QSlider *m_sizeSlider;
@@ -187,6 +207,8 @@ private:
     int m_roundResultCount = 0;
     // Posts dropped by the blacklist in the current round.
     int m_blockedThisRound = 0;
+    int m_unsafeThisRound = 0;
+    int m_unsafeInView = 0;
     // Consecutive pages infinite scroll pulled without a scroll event.
     int m_autoLoadChain = 0;
     // Posts the sources returned before filtering; decides "end of results".
