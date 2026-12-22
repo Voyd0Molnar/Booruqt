@@ -23,6 +23,10 @@
 
 namespace {
 
+// Everything a post's row holds.
+constexpr auto kPostColumns = "id, source, post_id, file_path, file_url, preview_url, rating, score, width, height, "
+                              "source_url, post_page_url, tags, downloaded_at, original_tags, tag_categories";
+
 constexpr int kSchemaVersion = 2;
 // See LibraryDatabase::cappedTagCount().
 constexpr int kTagCountCap = 1000;
@@ -145,6 +149,21 @@ void LibraryDatabase::ensureSchema()
         qWarning() << "LibraryDatabase: adding original_tags failed:" << q.lastError().text();
     if (!hasTagCategories && !q.exec(QStringLiteral("ALTER TABLE posts ADD COLUMN tag_categories TEXT")))
         qWarning() << "LibraryDatabase: adding tag_categories failed:" << q.lastError().text();
+
+    // Entries of files that went to the trash; see trashPost(). The columns
+    // of posts, less its constraints.
+    const QStringList trash = {
+        QStringLiteral("CREATE TABLE IF NOT EXISTS trashed_posts ("
+                       "  id INTEGER, source TEXT, post_id TEXT, file_path TEXT PRIMARY KEY, file_url TEXT,"
+                       "  preview_url TEXT, rating TEXT, score INTEGER, width INTEGER, height INTEGER,"
+                       "  source_url TEXT, post_page_url TEXT, tags TEXT, downloaded_at TEXT,"
+                       "  original_tags TEXT, tag_categories TEXT, trashed_at TEXT NOT NULL)"),
+        QStringLiteral("DELETE FROM trashed_posts WHERE julianday(trashed_at) < julianday('now') - %1").arg(kTrashDays),
+    };
+    for (const QString &statement : trash) {
+        if (!q.exec(statement))
+            qWarning() << "LibraryDatabase: trash table:" << q.lastError().text();
+    }
 
     q.exec(QStringLiteral("PRAGMA user_version"));
     const int version = q.next() ? q.value(0).toInt() : 0;
@@ -657,10 +676,87 @@ int LibraryDatabase::count() const
 
 void LibraryDatabase::removePost(const QString &filePath)
 {
+    deletePost(filePath, false);
+}
+
+void LibraryDatabase::trashPost(const QString &filePath)
+{
+    deletePost(filePath, true);
+}
+
+QStringList LibraryDatabase::restoreTrashed()
+{
+    QStringList back;
+    if (!m_db.isOpen())
+        return back;
+
+    QSqlQuery q(m_db);
+    q.exec(QStringLiteral("SELECT file_path FROM trashed_posts"));
+    while (q.next()) {
+        if (QFileInfo::exists(q.value(0).toString()))
+            back.append(q.value(0).toString());
+    }
+    q.finish();
+    if (back.isEmpty() || !m_db.transaction())
+        return {};
+
+    QStringList restored;
+    for (const QString &filePath : std::as_const(back)) {
+        // Downloaded or imported anew meanwhile: that entry stands.
+        q.prepare(QStringLiteral("INSERT OR IGNORE INTO posts (%1) SELECT %1 FROM trashed_posts "
+                                 "WHERE file_path = :file_path").arg(QLatin1String(kPostColumns)));
+        q.bindValue(QStringLiteral(":file_path"), filePath);
+        bool ok = q.exec();
+        const bool inserted = ok && q.numRowsAffected() > 0;
+        if (inserted) {
+            q.prepare(QStringLiteral("SELECT id, tags FROM posts WHERE file_path = :file_path"));
+            q.bindValue(QStringLiteral(":file_path"), filePath);
+            ok = q.exec() && q.next();
+            if (ok) {
+                const qint64 id = q.value(0).toLongLong();
+                const QString tags = q.value(1).toString();
+                q.finish();
+                ok = replaceTags(id, tags);
+            }
+        }
+        if (ok) {
+            q.prepare(QStringLiteral("DELETE FROM trashed_posts WHERE file_path = :file_path"));
+            q.bindValue(QStringLiteral(":file_path"), filePath);
+            ok = q.exec();
+        }
+        if (!ok) {
+            qWarning() << "LibraryDatabase: restoring failed:" << q.lastError().text();
+            m_db.rollback();
+            return {};
+        }
+        if (inserted)
+            restored.append(filePath);
+    }
+    return m_db.commit() ? restored : QStringList();
+}
+
+void LibraryDatabase::deletePost(const QString &filePath, bool keepAside)
+{
     if (!m_db.isOpen())
         return;
     if (!m_db.transaction())
         return;
+
+    // Also when not kept: an entry from an earlier deletion of a file with
+    // this path must not come back with the next one.
+    QSqlQuery aside(m_db);
+    aside.prepare(QStringLiteral("DELETE FROM trashed_posts WHERE file_path = :file_path"));
+    aside.bindValue(QStringLiteral(":file_path"), filePath);
+    bool ok = aside.exec();
+    if (ok && keepAside) {
+        aside.prepare(QStringLiteral("INSERT INTO trashed_posts (%1, trashed_at) SELECT %1, :now FROM posts "
+                                     "WHERE file_path = :file_path").arg(QLatin1String(kPostColumns)));
+        aside.bindValue(QStringLiteral(":now"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate));
+        aside.bindValue(QStringLiteral(":file_path"), filePath);
+        ok = aside.exec();
+    }
+    if (!ok) // the entry goes all the same, it only cannot come back
+        qWarning() << "LibraryDatabase: keeping aside failed:" << aside.lastError().text();
 
     QSqlQuery tags(m_db);
     tags.prepare(QStringLiteral(

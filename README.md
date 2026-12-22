@@ -210,6 +210,8 @@ them; **Restore original tags** undoes it.
 
 **Delete** moves pictures to the system's trash, together with their tags
 sidecars. Where there is no trash the app asks before deleting for good.
+A picture restored from the trash within 60 days is in the library again, with
+its tags and source.
 
 **Import files...**, or files and folders dropped on the grid, copy
 pictures from elsewhere into the chosen folder, with any tags you type in.

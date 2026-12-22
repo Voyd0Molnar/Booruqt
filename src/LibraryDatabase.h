@@ -81,6 +81,13 @@ public:
     bool revertPostTags(const QString &filePath, QStringList *stored = nullptr);
 
     void removePost(const QString &filePath);
+    // The same for a file that went to the trash: its entry is kept aside for
+    // kTrashDays, in case the file comes back.
+    void trashPost(const QString &filePath);
+    // Brings back the entries whose files are in their old place again, as
+    // they were. Returns those files.
+    QStringList restoreTrashed();
+    static constexpr int kTrashDays = 60;
 
     // Leaves tags/rating/etc. untouched; only the path changes.
     void updatePostPath(const QString &oldPath, const QString &newPath);
@@ -95,6 +102,7 @@ private:
     bool migrateToTagTable();
     // Rewrites post_tags for one post. Caller holds the transaction.
     bool replaceTags(qint64 rowId, const QString &tags);
+    void deletePost(const QString &filePath, bool keepAside);
     // One row's new path; false only on a database error.
     bool movePath(const QString &oldPath, const QString &newPath);
     // tags and original_tags (NULL: not edited) of one post, in a transaction.

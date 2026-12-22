@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QProcess>
+#include <QThread>
 
 #include <utility>
 
@@ -34,27 +35,40 @@ void trashFromFlatpak(const QStringList &paths)
     }
 }
 
+void moveOnce(const QStringList &paths)
+{
+    if (!replacement() && QFileInfo::exists(QStringLiteral("/.flatpak-info"))) {
+        trashFromFlatpak(paths);
+        return;
+    }
+    for (const QString &path : paths) {
+        if (replacement())
+            replacement()(path);
+        else
+            QFile::moveToTrash(path);
+    }
+}
+
 } // namespace
 
 namespace FileTrash {
 
 QStringList moveToTrash(const QStringList &paths)
 {
-    if (!replacement() && QFileInfo::exists(QStringLiteral("/.flatpak-info"))) {
-        trashFromFlatpak(paths);
-    } else {
-        for (const QString &path : paths) {
-            if (replacement())
-                replacement()(path);
-            else
-                QFile::moveToTrash(path);
-        }
-    }
-    // The disk has the last word, whatever the calls above returned.
-    QStringList left;
-    for (const QString &path : paths) {
-        if (QFile::exists(path))
-            left.append(path);
+#ifdef Q_OS_WIN
+    // Windows refuses while another thread or program has the file open - its
+    // thumbnail being decoded, an antivirus scan - which is over in a moment.
+    constexpr int kAttempts = 5;
+#else
+    constexpr int kAttempts = 1;
+#endif
+    QStringList left = paths;
+    for (int attempt = 0; attempt < kAttempts && !left.isEmpty(); ++attempt) {
+        if (attempt > 0)
+            QThread::msleep(100);
+        moveOnce(left);
+        // The disk has the last word, whatever the calls returned.
+        left.removeIf([](const QString &path) { return !QFile::exists(path); });
     }
     return left;
 }

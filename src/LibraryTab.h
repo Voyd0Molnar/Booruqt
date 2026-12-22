@@ -107,6 +107,7 @@ protected:
     // Lets Enter start a search instead of being eaten by the suggestion list.
     bool eventFilter(QObject *watched, QEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void loadMoreLibrary();
@@ -206,5 +207,8 @@ private:
 
     // Files arrived since the list was read; see noteLibraryChanged().
     bool m_libraryChanged = false;
+    // Takes files that came back from the trash into the library again.
+    // True if there were any.
+    bool takeBackFromTrash();
     QTimer *m_libraryRefreshTimer = nullptr;
 };

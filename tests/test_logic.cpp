@@ -3385,7 +3385,7 @@ void testFailedDownloads()
     // --- Forgetting, and text from a site.
     Post hostile = post(QStringLiteral("70"));
     hostile.id = QStringLiteral("<b>70");
-    hostile.fileUrl = QStringLiteral("http://127.0.0.1:1/x.png");
+    broken.insert(QStringLiteral("/f/70.png")); // a closed port is slow to refuse on macOS
     manager.download(hostile);
     waitFor(5000, idle);
     check("a site's text stays text", text->toolTip().contains(QStringLiteral("&lt;b&gt;70")), text->toolTip());
@@ -3531,6 +3531,113 @@ void testLibraryTrash()
     }
     FileTrash::replaceForTests([](const QString &file) { return QFile::remove(file); });
     FolderAccessGuard::removeAllowedFolder(dir.path());
+}
+
+// A file restored from the trash is in the library again, as it was.
+void testTrashComesBack()
+{
+    begin("Library: files that come back from the trash");
+    QTemporaryDir dir;
+    QTemporaryDir trash;
+    const QString database = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+        + QStringLiteral("/library.sqlite3");
+    QSqlDatabase::removeDatabase(QStringLiteral("blairqt_library"));
+    QFile::remove(database);
+    LibraryDatabase library;
+    Blacklist::setAppliesToLibrary(false);
+    DownloadManager manager(&library);
+    manager.setDownloadDir(dir.path());
+    const auto path = [&dir](int i) { return dir.filePath(QStringLiteral("r%1.png").arg(i)); };
+    const auto inTrash = [&trash](const QString &file) { return trash.filePath(QFileInfo(file).fileName()); };
+    for (int i = 1; i <= 4; ++i) {
+        writeFile(path(i), pngOfSize(32, 32));
+        Post p;
+        p.id = QString::number(i);
+        p.sourceName = QStringLiteral("Test");
+        p.tags = QStringList{QStringLiteral("cat"), QStringLiteral("n%1").arg(i)};
+        p.postPageUrl = QStringLiteral("https://example.org/%1").arg(i);
+        p.score = 10 * i;
+        library.addOrUpdatePost(p, path(i));
+        DownloadManager::writeSidecar(DownloadManager::sidecarPathFor(path(i)), p.tags);
+    }
+    library.setPostTags(path(2), {QStringLiteral("mine")});
+    LibraryTab tab(&library, &manager);
+    tab.show();
+    tab.start();
+    auto *view = tab.findChild<QListView *>(QStringLiteral("libraryView"));
+    const auto files = [&library](const QString &query = QString()) {
+        QStringList names;
+        for (const Post &post : library.search(query, -1))
+            names << QFileInfo(post.localFilePath).baseName();
+        return names.join(QLatin1Char(' '));
+    };
+    equal("four, newest first", files(), QStringLiteral("r4 r3 r2 r1"));
+
+    FileTrash::replaceForTests([&](const QString &file) { return QFile::rename(file, inTrash(file)); });
+    view->selectAll();
+    {
+        ModalScript script({answerBox(QMessageBox::Yes)});
+        QMetaObject::invokeMethod(&tab, "deleteSelectedLibraryItems");
+    }
+    check("all four are in the trash", library.count() == 0 && QFile::exists(inTrash(path(2))) && !QFile::exists(path(2)));
+    check("nothing comes back by itself", library.restoreTrashed().isEmpty() && library.count() == 0);
+    check("nor is it offered as a tag", library.suggestTags(QStringLiteral("ca"), 5).isEmpty());
+
+    // --- Only the picture is restored: the hidden sidecar stays behind.
+    tab.hide();
+    QFile::rename(inTrash(path(2)), path(2));
+    tab.show();
+    equal("shown again without an import", files(), QStringLiteral("r2"));
+    check("in the grid too", view->model()->rowCount() == 1, QString::number(view->model()->rowCount()));
+    const Post back = library.search(QString(), -1).value(0);
+    check("with its site, page and score", back.sourceName == QStringLiteral("Test") && back.id == QStringLiteral("2")
+              && back.postPageUrl == QStringLiteral("https://example.org/2") && back.score == 20);
+    const LibraryDatabase::TagState state = library.tagState(path(2));
+    check("with the edited tags and the originals", state.edited && state.tags == QStringList{QStringLiteral("mine")}
+              && state.originalTags == QStringList({QStringLiteral("cat"), QStringLiteral("n2")}));
+    equal("found by its tags", files(QStringLiteral("mine")), QStringLiteral("r2"));
+    equal("the sidecar is written again", sidecarOf(path(2)).join(QLatin1Char(' ')), QStringLiteral("mine"));
+
+    // --- Switching back to the window is enough.
+    QFile::rename(inTrash(path(1)), path(1));
+    QFile::rename(inTrash(path(3)), path(3));
+    QEvent activated(QEvent::ActivationChange);
+    tab.activateWindow();
+    waitFor(3000, [&tab]() { return tab.isActiveWindow(); });
+    view->selectAll(); // being worked with, which puts off other refreshes
+    QCoreApplication::sendEvent(&tab, &activated);
+    equal("in their old order", files(), QStringLiteral("r3 r2 r1"));
+    waitFor(3000, [view]() { return view->model()->rowCount() == 3; });
+    check("the grid follows", view->model()->rowCount() == 3, QString::number(view->model()->rowCount()));
+
+    // --- Downloaded anew before the old one is looked for: the new entry stands.
+    writeFile(path(4), pngOfSize(16, 16));
+    Post anew;
+    anew.id = QStringLiteral("4");
+    anew.sourceName = QStringLiteral("Test");
+    anew.tags = QStringList{QStringLiteral("fresh")};
+    library.addOrUpdatePost(anew, path(4));
+    check("no second entry", library.restoreTrashed().isEmpty() && library.count() == 4);
+    equal("and no old tags", library.tagState(path(4)).tags.join(QLatin1Char(' ')), QStringLiteral("fresh"));
+
+    // --- Taken off the list only, or deleted for good: gone is gone.
+    library.trashPost(path(4));
+    library.removePost(path(4));
+    check("a removed entry stays removed", library.restoreTrashed().isEmpty() && library.count() == 3);
+
+    // --- Too long ago.
+    library.trashPost(path(3));
+    {
+        QSqlDatabase db = QSqlDatabase::database(QStringLiteral("blairqt_library"));
+        QSqlQuery q(db);
+        check("made old", q.exec(QStringLiteral("UPDATE trashed_posts SET trashed_at = '2001-01-01T00:00:00Z'")));
+    }
+    {
+        LibraryDatabase again;
+        check("forgotten after a while", again.restoreTrashed().isEmpty() && again.count() == 2,
+              QString::number(again.count()));
+    }
+    FileTrash::replaceForTests([](const QString &file) { return QFile::remove(file); });
 }
 
 // Cancelling at the worst moments.
@@ -5560,6 +5667,7 @@ int main(int argc, char **argv)
     testCancelDownloads();
     testFailedDownloads();
     testLibraryTrash();
+    testTrashComesBack();
     testDownloadAbuse();
     testTagLinks();
     testShimmieSource();

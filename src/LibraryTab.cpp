@@ -243,6 +243,7 @@ LibraryTab::LibraryTab(LibraryDatabase *library, DownloadManager *downloadManage
 
 void LibraryTab::start()
 {
+    takeBackFromTrash();
     populateLibraryFolders();
     searchLibrary();
 }
@@ -285,9 +286,39 @@ void LibraryTab::refreshIfLibraryChanged()
     searchLibrary();
 }
 
+bool LibraryTab::takeBackFromTrash()
+{
+    if (!m_library)
+        return false;
+    const QStringList files = m_library->restoreTrashed();
+    for (const QString &file : files) {
+        // A file manager hides the sidecar in the trash, so it is easily left
+        // behind there.
+        const QString sidecar = DownloadManager::sidecarPathFor(file);
+        const QStringList tags = m_library->tagState(file).tags;
+        if (!tags.isEmpty() && !QFile::exists(sidecar) && FolderAccessGuard::isAllowed(sidecar))
+            DownloadManager::writeSidecar(sidecar, tags);
+    }
+    return !files.isEmpty();
+}
+
+void LibraryTab::changeEvent(QEvent *event)
+{
+    QWidget::changeEvent(event);
+    // Back from the file manager, perhaps, where the trash is.
+    if (event->type() != QEvent::ActivationChange || !isActiveWindow() || !isVisible() || !takeBackFromTrash())
+        return;
+    // At once, even if that scrolls to the top: the user has just restored
+    // the file and looks for it.
+    populateLibraryFolders();
+    searchLibrary();
+}
+
 void LibraryTab::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    if (takeBackFromTrash())
+        m_libraryChanged = true;
     // Folders may have been made or removed in a file manager meanwhile.
     const QString folder = m_currentFolder;
     populateLibraryFolders();
@@ -1601,6 +1632,7 @@ void LibraryTab::deleteSelectedLibraryItems()
     // A file that stays on disk keeps its row: dropping only the index entry
     // would hide a file the user believes is gone.
     QStringList kept = FileTrash::moveToTrash(toTrash);
+    const QStringList noTrash = kept;
     int failed = 0;
     if (!kept.isEmpty() && QMessageBox::question(this, tr("Usuń z biblioteki"),
             tr("Nie udało się przenieść do kosza plików: %1. Usunąć je trwale? Tej operacji nie można cofnąć.")
@@ -1621,12 +1653,20 @@ void LibraryTab::deleteSelectedLibraryItems()
         QFile::remove(sidecar);
 
     const QSet<QString> keptPaths(kept.cbegin(), kept.cend());
+    const QSet<QString> trashed = QSet<QString>(toTrash.cbegin(), toTrash.cend())
+        .subtract(QSet<QString>(noTrash.cbegin(), noTrash.cend()));
     QSet<QString> gone;
     for (const QString &path : std::as_const(paths)) {
         if (keptPaths.contains(path))
             continue;
         gone.insert(path);
-        if (m_library && !path.isEmpty())
+        if (!m_library || path.isEmpty())
+            continue;
+        // Only a file from the trash may come back; one that merely left the
+        // library is still in its place.
+        if (trashed.contains(path))
+            m_library->trashPost(path);
+        else
             m_library->removePost(path);
     }
     QList<int> rows;
