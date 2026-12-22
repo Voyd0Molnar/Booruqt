@@ -294,6 +294,11 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <location filename="../src/DownloadManager.cpp" line="355"/>
+        <source>serwer zwrócił pusty plik</source>
+        <translation>サーバーが空のファイルを返しました</translation>
+    </message>
+    <message>
         <source>Pobrano</source>
         <translation>ダウンロード済み</translation>
     </message>
@@ -624,9 +629,14 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>ライブラリから削除</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="859"/>
-        <source>Trwale usunąć %1 plik(ów) z dysku i biblioteki? Tej operacji nie można cofnąć.</source>
-        <translation>%1 件のファイルをディスクとライブラリから完全に削除しますか？この操作は元に戻せません。</translation>
+        <location filename="../src/LibraryTab.cpp" line="1581"/>
+        <source>Przenieść %1 plik(ów) do kosza i usunąć z biblioteki?</source>
+        <translation>%1 件のファイルをゴミ箱に移動し、ライブラリから削除しますか？</translation>
+    </message>
+    <message>
+        <location filename="../src/LibraryTab.cpp" line="1606"/>
+        <source>Nie udało się przenieść do kosza plików: %1. Usunąć je trwale? Tej operacji nie można cofnąć.</source>
+        <translation>ゴミ箱に移動できなかったファイル: %1。完全に削除しますか？この操作は元に戻せません。</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="893"/>
@@ -862,6 +872,54 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     </message>
 </context>
 <context>
+    <name>DownloadStatus</name>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="33"/>
+        <source>Anuluj</source>
+        <translation>中止</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="35"/>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>ダウンロードを止めます。保存済みのファイルは残ります。</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="85"/>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>ダウンロード中: %1 / %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="47"/>
+        <source>Ponów</source>
+        <translation>再試行</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="49"/>
+        <source>Pobiera jeszcze raz tylko to, co się nie udało.</source>
+        <translation>失敗したものだけをもう一度ダウンロードします。</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="54"/>
+        <source>Ukryj</source>
+        <translation>隠す</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="104"/>
+        <source>Pobrano: %1, nieudane: %2</source>
+        <translation>ダウンロード済み: %1、失敗: %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="120"/>
+        <source>Pobieranie trwa</source>
+        <translation>ダウンロード中</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="121"/>
+        <source>Do pobrania zostało plików: %1. Przerwać pobieranie i zamknąć program?</source>
+        <translation>ダウンロード待ちのファイル: %1。ダウンロードを中止してプログラムを閉じますか？</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <location filename="../src/MainWindow.cpp" line="151"/>
@@ -1057,18 +1115,6 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     <message>
         <source>Anulowano pobieranie, pominięte pliki: %1</source>
         <translation>ダウンロードを中止しました。スキップしたファイル: %1</translation>
-    </message>
-    <message>
-        <source>Anuluj</source>
-        <translation>中止</translation>
-    </message>
-    <message>
-        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
-        <translation>ダウンロードを止めます。保存済みのファイルは残ります。</translation>
-    </message>
-    <message>
-        <source>Pobieranie: %1 z %2</source>
-        <translation>ダウンロード中: %1 / %2</translation>
     </message>
     <message>
         <source>Dodano &quot;%1&quot; do czarnej listy.</source>

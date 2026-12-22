@@ -25,6 +25,7 @@ class QDockWidget;
 class QCloseEvent;
 class QAction;
 class DownloadManager;
+class DownloadStatus;
 class QTabWidget;
 class SearchTab;
 class LibraryTab;
@@ -70,7 +71,6 @@ private:
     template<typename Tab> void connectGallery(Tab *tab);
     void refreshDetailsDownloadText();
     void onTagAction(const QString &tag, DetailsPanel::TagAction action);
-    void buildDownloadProgress();
     void saveWindowLayout();
 
     SourceManager m_sourceManager;
@@ -81,6 +81,7 @@ private:
     LibraryTab *m_libraryTab;
 
     QLabel *m_statusLabel;
+    DownloadStatus *m_downloadStatus;
     QPlainTextEdit *m_logView;
 
     // Keyed by language code, so a declined restart can restore the tick.

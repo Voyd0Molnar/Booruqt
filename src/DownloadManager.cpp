@@ -114,8 +114,11 @@ QString DownloadManager::buttonText(State state)
 
 void DownloadManager::download(const Post &post)
 {
+    // Asked for again, so whatever went wrong before no longer counts.
+    forgetFailure(post);
+
     if (post.fileUrl.isEmpty()) {
-        emit downloadFinished(QString(), false, false, tr("post nie ma pełnego pliku (fileUrl puste)"));
+        fail(post, QString(), tr("post nie ma pełnego pliku (fileUrl puste)"));
         return;
     }
 
@@ -125,6 +128,7 @@ void DownloadManager::download(const Post &post)
         if (!knownPath.isEmpty() && QFile::exists(knownPath)) {
             m_library->addOrUpdatePost(post, knownPath);
             emit stateChanged(post, State::Saved);
+            resetSavedCount();
             emit downloadFinished(knownPath, true, true, QString());
             return;
         }
@@ -134,7 +138,7 @@ void DownloadManager::download(const Post &post)
     // it - so it is created again if it has vanished since. Before the check
     // below: the guard cannot place a file whose folder does not exist.
     if (!QDir().mkpath(m_downloadDir)) {
-        emit downloadFinished(QString(), false, false,
+        fail(post, QString(),
             tr("nie można utworzyć folderu pobierania %1").arg(m_downloadDir));
         return;
     }
@@ -142,7 +146,7 @@ void DownloadManager::download(const Post &post)
     const QString path = targetFilePath(post);
     if (!FolderAccessGuard::isAllowed(path)) {
         NetworkLog::instance().log(QStringLiteral("  -> REFUSED: %1 is outside the allowed folders").arg(path));
-        emit downloadFinished(QString(), false, false,
+        fail(post, QString(),
             tr("folder pobierania jest poza dozwolonym zakresem dostępu"));
         return;
     }
@@ -152,6 +156,7 @@ void DownloadManager::download(const Post &post)
         if (m_library)
             m_library->addOrUpdatePost(post, path);
         emit stateChanged(post, State::Saved);
+        resetSavedCount();
         emit downloadFinished(path, true, true, QString());
         return;
     }
@@ -196,18 +201,65 @@ void DownloadManager::cancelAll()
         emit stateChanged(item.post, State::Missing);
     emit progressChanged(0, 0);
     emit cancelled(count);
+    resetSavedCount();
+}
+
+void DownloadManager::retryFailed()
+{
+    // One by one from the front: each leaves the list as it is asked for, and
+    // comes back at the end if it fails at once.
+    for (qsizetype left = m_failures.size(); left > 0 && !m_failures.isEmpty(); --left) {
+        const Post post = m_failures.first().post;
+        download(post);
+    }
+}
+
+void DownloadManager::forgetFailures()
+{
+    if (m_failures.isEmpty())
+        return;
+    m_failures.clear();
+    resetSavedCount();
+    emit failuresChanged();
+}
+
+void DownloadManager::forgetFailure(const Post &post)
+{
+    const auto removed = m_failures.removeIf([&post](const Failure &failure) {
+        return failure.post.id == post.id && failure.post.sourceName == post.sourceName;
+    });
+    if (removed > 0)
+        emit failuresChanged();
+}
+
+void DownloadManager::resetSavedCount()
+{
+    if (m_inFlight.isEmpty() && m_failures.isEmpty())
+        m_saved = 0;
+}
+
+void DownloadManager::fail(const Post &post, const QString &path, const QString &reason)
+{
+    m_failures.append({post, reason});
+    if (!path.isEmpty())
+        finish(post, path, State::Missing);
+    emit failuresChanged();
+    emit downloadFinished(QString(), false, false, reason);
 }
 
 void DownloadManager::finish(const Post &post, const QString &path, State state)
 {
     m_inFlight.remove(path);
     ++m_batchDone;
+    if (state == State::Saved)
+        ++m_saved;
     if (m_inFlight.isEmpty()) {
         m_batchDone = 0;
         m_batchTotal = 0;
     }
     emit stateChanged(post, state);
     emit progressChanged(m_batchDone, m_batchTotal);
+    resetSavedCount();
 }
 
 void DownloadManager::startQueued()
@@ -226,8 +278,7 @@ void DownloadManager::start(const Post &post, const QString &path)
     auto *file = new QSaveFile(path);
     if (!file->open(QIODevice::WriteOnly)) {
         delete file;
-        finish(post, path, State::Missing);
-        emit downloadFinished(QString(), false, false, tr("nie można zapisać %1").arg(path));
+        fail(post, path, tr("nie można zapisać %1").arg(path));
         return;
     }
 
@@ -269,8 +320,7 @@ void DownloadManager::start(const Post &post, const QString &path)
 
         if (file->error() != QFileDevice::NoError) {
             NetworkLog::instance().log(QStringLiteral("  -> ERROR writing %1: %2").arg(path, file->errorString()));
-            finish(post, path, State::Missing);
-            emit downloadFinished(QString(), false, false, tr("nie można zapisać %1").arg(path));
+            fail(post, path, tr("nie można zapisać %1").arg(path));
             return;
         }
         if (reply->error() != QNetworkReply::NoError) {
@@ -280,8 +330,7 @@ void DownloadManager::start(const Post &post, const QString &path)
                 ? reply->errorString()
                 : tr("przekierowanie na inną stronę (%1) odrzucone").arg(QUrl(refused).host());
             NetworkLog::instance().log(QStringLiteral("  -> ERROR downloading: %1").arg(reason));
-            finish(post, path, State::Missing);
-            emit downloadFinished(QString(), false, false, reason);
+            fail(post, path, reason);
             return;
         }
 
@@ -291,9 +340,7 @@ void DownloadManager::start(const Post &post, const QString &path)
             file->cancelWriting();
             NetworkLog::instance().log(QStringLiteral("  -> REFUSED: %1 answered with a web page (%2)")
                 .arg(post.fileUrl, contentType));
-            finish(post, path, State::Missing);
-            emit downloadFinished(QString(), false, false,
-                tr("serwer zwrócił stronę WWW zamiast pliku (Cloudflare albo wymagane logowanie?)"));
+            fail(post, path, tr("serwer zwrócił stronę WWW zamiast pliku (Cloudflare albo wymagane logowanie?)"));
             return;
         }
 
@@ -301,10 +348,16 @@ void DownloadManager::start(const Post &post, const QString &path)
         const QByteArray rest = reply->readAll();
         if (!rest.isEmpty() && file->write(rest) != rest.size())
             file->cancelWriting();
+        // No picture is empty; a site that answers with nothing is broken.
+        if (file->error() == QFileDevice::NoError && file->size() == 0) {
+            file->cancelWriting();
+            NetworkLog::instance().log(QStringLiteral("  -> REFUSED: %1 answered with an empty file").arg(post.fileUrl));
+            fail(post, path, tr("serwer zwrócił pusty plik"));
+            return;
+        }
         if (!file->commit()) {
             NetworkLog::instance().log(QStringLiteral("  -> ERROR writing %1: %2").arg(path, file->errorString()));
-            finish(post, path, State::Missing);
-            emit downloadFinished(QString(), false, false, tr("nie można zapisać %1").arg(path));
+            fail(post, path, tr("nie można zapisać %1").arg(path));
             return;
         }
 

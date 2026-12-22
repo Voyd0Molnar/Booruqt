@@ -294,6 +294,11 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <location filename="../src/DownloadManager.cpp" line="355"/>
+        <source>serwer zwrócił pusty plik</source>
+        <translation>服务器返回了空文件</translation>
+    </message>
+    <message>
         <source>Pobrano</source>
         <translation>已下载</translation>
     </message>
@@ -624,9 +629,14 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>从图库中删除</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="859"/>
-        <source>Trwale usunąć %1 plik(ów) z dysku i biblioteki? Tej operacji nie można cofnąć.</source>
-        <translation>要从磁盘和图库中永久删除 %1 个文件吗？此操作无法撤销。</translation>
+        <location filename="../src/LibraryTab.cpp" line="1581"/>
+        <source>Przenieść %1 plik(ów) do kosza i usunąć z biblioteki?</source>
+        <translation>要将 %1 个文件移到回收站并从图库中移除吗？</translation>
+    </message>
+    <message>
+        <location filename="../src/LibraryTab.cpp" line="1606"/>
+        <source>Nie udało się przenieść do kosza plików: %1. Usunąć je trwale? Tej operacji nie można cofnąć.</source>
+        <translation>无法移到回收站的文件：%1。要永久删除吗？此操作无法撤销。</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="893"/>
@@ -862,6 +872,54 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     </message>
 </context>
 <context>
+    <name>DownloadStatus</name>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="33"/>
+        <source>Anuluj</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="35"/>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>停止下载。已保存的文件会保留。</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="85"/>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>正在下载：%1 / %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="47"/>
+        <source>Ponów</source>
+        <translation>重试</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="49"/>
+        <source>Pobiera jeszcze raz tylko to, co się nie udało.</source>
+        <translation>仅重新下载失败的文件。</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="54"/>
+        <source>Ukryj</source>
+        <translation>隐藏</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="104"/>
+        <source>Pobrano: %1, nieudane: %2</source>
+        <translation>已下载：%1，失败：%2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="120"/>
+        <source>Pobieranie trwa</source>
+        <translation>正在下载</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="121"/>
+        <source>Do pobrania zostało plików: %1. Przerwać pobieranie i zamknąć program?</source>
+        <translation>尚待下载的文件：%1。要停止下载并关闭程序吗？</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <location filename="../src/MainWindow.cpp" line="151"/>
@@ -1057,18 +1115,6 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     <message>
         <source>Anulowano pobieranie, pominięte pliki: %1</source>
         <translation>已取消下载，跳过的文件：%1</translation>
-    </message>
-    <message>
-        <source>Anuluj</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
-        <translation>停止下载。已保存的文件会保留。</translation>
-    </message>
-    <message>
-        <source>Pobieranie: %1 z %2</source>
-        <translation>正在下载：%1 / %2</translation>
     </message>
     <message>
         <source>Dodano &quot;%1&quot; do czarnej listy.</source>

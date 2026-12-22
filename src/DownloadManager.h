@@ -41,6 +41,18 @@ public:
     // through downloadFinished(): nothing failed.
     void cancelAll();
 
+    // The posts whose download failed, until they are saved after all, asked
+    // for again or forgotten. A cancelled download has not failed.
+    struct Failure {
+        Post post;
+        QString reason;
+    };
+    const QList<Failure> &failures() const { return m_failures; }
+    // The files saved since the last time nothing was left to do or to retry.
+    int savedCount() const { return m_saved; }
+    void retryFailed();
+    void forgetFailures();
+
     // Whether the post's file is already here or on its way, for the label
     // of the buttons that download it.
     enum class State { Missing, Running, Saved };
@@ -68,6 +80,8 @@ signals:
     // How many of the files asked for are through, saved or not. Counted from
     // the moment the first one was queued; 0 of 0 once nothing is left.
     void progressChanged(int done, int total);
+    // failures() has changed.
+    void failuresChanged();
     // After cancelAll(): how many files it stopped.
     void cancelled(int count);
 
@@ -82,6 +96,12 @@ private:
     void start(const Post &post, const QString &path);
     // One queued file is through; its path is free again.
     void finish(const Post &post, const QString &path, State state);
+    // The same for one that is not saved. The path is empty if it never got
+    // as far as the queue.
+    void fail(const Post &post, const QString &path, const QString &reason);
+    void forgetFailure(const Post &post);
+    // Starts counting anew once nothing is left to do or to retry.
+    void resetSavedCount();
 
     QNetworkAccessManager *m_manager;
     LibraryDatabase *m_library;
@@ -94,5 +114,7 @@ private:
     QHash<QNetworkReply *, Queued> m_replies;
     int m_batchTotal = 0;
     int m_batchDone = 0;
+    QList<Failure> m_failures;
+    int m_saved = 0;
     int m_transferTimeoutMs = 30000;
 };

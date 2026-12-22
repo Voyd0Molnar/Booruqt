@@ -294,6 +294,11 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <location filename="../src/DownloadManager.cpp" line="355"/>
+        <source>serwer zwrócił pusty plik</source>
+        <translation>сервер вернул пустой файл</translation>
+    </message>
+    <message>
         <source>Pobrano</source>
         <translation>Скачано</translation>
     </message>
@@ -624,9 +629,14 @@ Tagi dla wszystkich importowanych plików (opcjonalnie, oddzielone spacjami):</s
         <translation>Удалить из библиотеки</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="859"/>
-        <source>Trwale usunąć %1 plik(ów) z dysku i biblioteki? Tej operacji nie można cofnąć.</source>
-        <translation>Безвозвратно удалить %1 файл(ов) с диска и из библиотеки? Это действие нельзя отменить.</translation>
+        <location filename="../src/LibraryTab.cpp" line="1581"/>
+        <source>Przenieść %1 plik(ów) do kosza i usunąć z biblioteki?</source>
+        <translation>Переместить %1 файл(ов) в корзину и удалить из библиотеки?</translation>
+    </message>
+    <message>
+        <location filename="../src/LibraryTab.cpp" line="1606"/>
+        <source>Nie udało się przenieść do kosza plików: %1. Usunąć je trwale? Tej operacji nie można cofnąć.</source>
+        <translation>Не удалось переместить в корзину файлов: %1. Удалить их безвозвратно? Это действие нельзя отменить.</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="893"/>
@@ -862,6 +872,54 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     </message>
 </context>
 <context>
+    <name>DownloadStatus</name>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="33"/>
+        <source>Anuluj</source>
+        <translation>Отмена</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="35"/>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>Останавливает загрузку. Уже сохранённые файлы остаются.</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="85"/>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>Загрузка: %1 из %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="47"/>
+        <source>Ponów</source>
+        <translation>Повторить</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="49"/>
+        <source>Pobiera jeszcze raz tylko to, co się nie udało.</source>
+        <translation>Загружает снова только то, что не удалось.</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="54"/>
+        <source>Ukryj</source>
+        <translation>Скрыть</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="104"/>
+        <source>Pobrano: %1, nieudane: %2</source>
+        <translation>Загружено: %1, не удалось: %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="120"/>
+        <source>Pobieranie trwa</source>
+        <translation>Идёт загрузка</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="121"/>
+        <source>Do pobrania zostało plików: %1. Przerwać pobieranie i zamknąć program?</source>
+        <translation>Осталось загрузить файлов: %1. Прервать загрузку и закрыть программу?</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <location filename="../src/MainWindow.cpp" line="151"/>
@@ -1057,18 +1115,6 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
     <message>
         <source>Anulowano pobieranie, pominięte pliki: %1</source>
         <translation>Загрузка отменена, пропущено файлов: %1</translation>
-    </message>
-    <message>
-        <source>Anuluj</source>
-        <translation>Отмена</translation>
-    </message>
-    <message>
-        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
-        <translation>Останавливает загрузку. Уже сохранённые файлы остаются.</translation>
-    </message>
-    <message>
-        <source>Pobieranie: %1 z %2</source>
-        <translation>Загрузка: %1 из %2</translation>
     </message>
     <message>
         <source>Dodano &quot;%1&quot; do czarnej listy.</source>

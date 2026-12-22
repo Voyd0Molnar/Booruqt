@@ -28,6 +28,8 @@
 #include "ThumbnailLoader.h"
 #include "ThemeManager.h"
 #include "DownloadManager.h"
+#include "DownloadStatus.h"
+#include "FileTrash.h"
 #include "SourceManager.h"
 #include "SourceDetector.h"
 #include "SiteAccess.h"
@@ -3306,6 +3308,231 @@ void testCancelDownloads()
               && manager.runningCount() == 0);
 }
 
+// Failed downloads are told at the end and can be tried again.
+void testFailedDownloads()
+{
+    begin("Downloads: failures, retrying, closing");
+    QTemporaryDir dir;
+    QSet<QString> broken{QStringLiteral("/f/2.png"), QStringLiteral("/f/4.png")};
+    int asked = 0;
+    RouteServer server([&](const QString &path, const QUrlQuery &) {
+        ++asked;
+        RouteServer::Answer answer;
+        answer.status = broken.contains(path) ? 500 : 200;
+        answer.type = "image/png";
+        answer.body = QByteArray(3000, 'x');
+        if (path.startsWith(QStringLiteral("/slow")))
+            answer.delayMs = 1200;
+        if (path.startsWith(QStringLiteral("/empty")))
+            answer.body.clear();
+        return answer;
+    });
+    DownloadManager manager(nullptr);
+    manager.setDownloadDir(dir.path());
+    DownloadStatus status(&manager);
+    status.show();
+    auto *failures = status.findChild<QWidget *>(QStringLiteral("downloadFailures"));
+    auto *text = status.findChild<QLabel *>(QStringLiteral("downloadFailuresText"));
+    auto *retry = status.findChild<QPushButton *>(QStringLiteral("retryDownloads"));
+    auto *dismiss = status.findChild<QToolButton *>(QStringLiteral("dismissFailures"));
+    const auto post = [&server](const QString &id, const char *folder = "/f/") {
+        Post p;
+        p.id = id;
+        p.sourceName = QStringLiteral("Test");
+        p.fileUrl = server.base() + QLatin1String(folder) + id + QStringLiteral(".png");
+        return p;
+    };
+    const auto idle = [&manager]() { return manager.runningCount() + manager.queuedCount() == 0; };
+    const auto failedIds = [&manager]() {
+        QStringList ids;
+        for (const DownloadManager::Failure &failure : manager.failures())
+            ids << failure.post.id;
+        ids.sort();
+        return ids.join(QLatin1Char(','));
+    };
+    bool shownWhileBusy = false;
+    QObject::connect(&manager, &DownloadManager::downloadFinished, &status, [&]() {
+        shownWhileBusy = shownWhileBusy || (!idle() && failures->isVisible());
+    });
+
+    check("nothing failed, nothing shown", failures->isHidden());
+    for (int id = 1; id <= 9; ++id)
+        manager.download(post(QString::number(id)));
+    waitFor(5000, idle);
+    equal("the two that failed are known", failedIds(), QStringLiteral("2,4"));
+    check("they are told at the end", failures->isVisible() && !shownWhileBusy);
+    equal("with the count of the good ones", text->text(), QStringLiteral("Pobrano: 7, nieudane: 2"));
+    check("the tooltip says which", text->toolTip().contains(QStringLiteral("Test #2: "))
+              && text->toolTip().contains(QStringLiteral("Test #4: ")), text->toolTip());
+
+    // --- Again: only those two are asked for, and one works now.
+    broken.remove(QStringLiteral("/f/2.png"));
+    asked = 0;
+    retry->click();
+    check("hidden while they are tried again", failures->isHidden() && manager.runningCount() == 2);
+    waitFor(5000, idle);
+    check("only the failed ones are asked for", asked == 2, QString::number(asked));
+    equal("one is left", text->text(), QStringLiteral("Pobrano: 8, nieudane: 1"));
+    check("the other is saved", QFile::exists(dir.filePath(QStringLiteral("Test_2.png"))));
+
+    // --- Downloading it by hand settles it as well.
+    broken.clear();
+    manager.download(post(QStringLiteral("4")));
+    waitFor(5000, idle);
+    check("nothing left to retry", failures->isHidden() && manager.failures().isEmpty());
+    equal("the count starts anew", QString::number(manager.savedCount()), QStringLiteral("0"));
+
+    // --- Forgetting, and text from a site.
+    Post hostile = post(QStringLiteral("70"));
+    hostile.id = QStringLiteral("<b>70");
+    hostile.fileUrl = QStringLiteral("http://127.0.0.1:1/x.png");
+    manager.download(hostile);
+    waitFor(5000, idle);
+    check("a site's text stays text", text->toolTip().contains(QStringLiteral("&lt;b&gt;70")), text->toolTip());
+    dismiss->click();
+    check("put away", failures->isHidden() && manager.failures().isEmpty());
+
+    // --- Failing before anything is queued: all of them, twice.
+    writeFile(dir.filePath(QStringLiteral("blocked")), "x");
+    manager.setDownloadDir(dir.filePath(QStringLiteral("blocked")));
+    for (int id = 20; id < 40; ++id)
+        manager.download(post(QString::number(id)));
+    equal("twenty without a folder", text->text(), QStringLiteral("Pobrano: 0, nieudane: 20"));
+    check("the tooltip stays short", text->toolTip().count(QStringLiteral("<br>")) == 12, text->toolTip());
+    retry->click();
+    check("still twenty, not forty", manager.failures().size() == 20 && failures->isVisible(),
+          QString::number(manager.failures().size()));
+    manager.setDownloadDir(dir.path());
+    retry->click();
+    waitFor(5000, idle);
+    check("all arrive once the folder is right", manager.failures().isEmpty() && failures->isHidden()
+              && QFile::exists(dir.filePath(QStringLiteral("Test_39.png"))));
+
+    // --- "200 OK" and nothing in it is a failure too.
+    manager.download(post(QStringLiteral("45"), "/empty/"));
+    waitFor(5000, idle);
+    check("an empty file is not saved", failedIds() == QStringLiteral("45")
+              && !QFile::exists(dir.filePath(QStringLiteral("Test_45.png"))), failedIds());
+    dismiss->click();
+
+    // --- A cancelled download has not failed.
+    manager.download(post(QStringLiteral("50"), "/slow/"));
+    manager.cancelAll();
+    spinFor(100);
+    check("cancelling is no failure", manager.failures().isEmpty() && failures->isHidden());
+
+    // --- Closing the program.
+    QString question;
+    {
+        ModalScript script({answerBox(QMessageBox::No, &question)});
+        check("idle: closes without a question", status.confirmClose(&status) && script.done == 0);
+    }
+    for (int id = 60; id < 70; ++id)
+        manager.download(post(QString::number(id), "/slow/"));
+    {
+        ModalScript script({answerBox(QMessageBox::No, &question)});
+        check("No keeps it open", !status.confirmClose(&status) && script.done == 1);
+    }
+    check("and says how many are left", question.contains(QStringLiteral(": 10.")), question);
+    check("the downloads go on", manager.runningCount() == DownloadManager::kMaxParallel && manager.queuedCount() == 4);
+    {
+        ModalScript script({answerBox(QMessageBox::Yes, &question)});
+        check("Yes closes", status.confirmClose(&status) && script.done == 1);
+        check("the downloads are broken off, so no second question", idle() && status.confirmClose(&status) && script.done == 1);
+    }
+    check("no half files", QDir(dir.path()).entryList({QStringLiteral("Test_6?.png*")}, QDir::Files | QDir::Hidden).isEmpty());
+}
+
+// Deleting goes to the trash; only without one is the user asked again.
+void testLibraryTrash()
+{
+    begin("Library tab: deleting to the trash");
+    QTemporaryDir dir;
+    FolderAccessGuard::addAllowedFolder(dir.path());
+    QSqlDatabase::removeDatabase(QStringLiteral("blairqt_library"));
+    QFile::remove(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
+                  + QStringLiteral("/library.sqlite3"));
+    LibraryDatabase library;
+    Blacklist::setAppliesToLibrary(false);
+    DownloadManager manager(&library);
+    manager.setDownloadDir(dir.path());
+    const auto path = [&dir](int i) { return dir.filePath(QStringLiteral("t%1.png").arg(i)); };
+    for (int i = 0; i < 6; ++i) {
+        writeFile(path(i), "x");
+        DownloadManager::writeSidecar(DownloadManager::sidecarPathFor(path(i)), {QStringLiteral("cat")});
+        Post p;
+        p.id = QString::number(i);
+        p.sourceName = QStringLiteral("Test");
+        library.addOrUpdatePost(p, path(i));
+    }
+    LibraryTab tab(&library, &manager);
+    tab.resize(900, 600);
+    tab.show();
+    tab.start();
+    auto *view = tab.findChild<QListView *>(QStringLiteral("libraryView"));
+    check("the grid shows the six", view && view->model()->rowCount() == 6);
+    if (!view)
+        return;
+    const auto remove = [&](const QString &name) {
+        view->selectionModel()->clearSelection();
+        for (int row = 0; row < view->model()->rowCount(); ++row) {
+            const QString file = static_cast<GalleryModel *>(view->model())->postAt(row).localFilePath;
+            if (name.contains(QFileInfo(file).baseName()))
+                view->selectionModel()->select(view->model()->index(row, 0), QItemSelectionModel::Select);
+        }
+        QMetaObject::invokeMethod(&tab, "deleteSelectedLibraryItems");
+    };
+    const auto rows = [view]() { return view->model()->rowCount(); };
+
+    QStringList trashed;
+    FileTrash::replaceForTests([&trashed](const QString &file) {
+        // No trash for t3 and t4.
+        if (file.contains(QStringLiteral("t3")) || file.contains(QStringLiteral("t4")))
+            return false;
+        trashed << QFileInfo(file).fileName();
+        return QFile::remove(file);
+    });
+    QString first;
+    QString second;
+    {
+        ModalScript script({answerBox(QMessageBox::No, &first)});
+        remove(QStringLiteral("t0"));
+        check("No deletes nothing", script.done == 1 && rows() == 6 && QFile::exists(path(0)) && trashed.isEmpty());
+        check("the question speaks of the trash", first.contains(QStringLiteral("kosza")), first);
+    }
+    {
+        ModalScript script({answerBox(QMessageBox::Yes)});
+        remove(QStringLiteral("t0 t1"));
+        check("one question is enough", script.done == 1 && rows() == 4 && library.count() == 4);
+        trashed.sort();
+        equal("the pictures and their tags go to the trash", trashed.join(QLatin1Char(' ')),
+              QStringLiteral(".t0.png.txt .t1.png.txt t0.png t1.png"));
+    }
+    trashed.clear();
+    {
+        ModalScript script({answerBox(QMessageBox::Yes), answerBox(QMessageBox::No, &second)});
+        remove(QStringLiteral("t2 t3"));
+        check("no trash for one: asked once more", script.done == 2 && second.contains(QStringLiteral(": 1.")), second);
+        check("No keeps that one, with its row and tags", rows() == 3 && QFile::exists(path(3))
+                  && sidecarOf(path(3)) == QStringList{QStringLiteral("cat")} && library.count() == 3);
+        check("the other one is in the trash", !QFile::exists(path(2)) && trashed.contains(QStringLiteral("t2.png")));
+    }
+    {
+        ModalScript script({answerBox(QMessageBox::Yes), answerBox(QMessageBox::Yes)});
+        remove(QStringLiteral("t3 t4"));
+        check("Yes deletes for good, tags too", script.done == 2 && rows() == 1 && !QFile::exists(path(3))
+                  && !QFile::exists(path(4)) && !QFile::exists(DownloadManager::sidecarPathFor(path(4))));
+    }
+    {
+        QFile::remove(path(5));
+        ModalScript script({answerBox(QMessageBox::Yes)});
+        remove(QStringLiteral("t5"));
+        check("a file gone already only leaves the list", script.done == 1 && rows() == 0 && library.count() == 0);
+    }
+    FileTrash::replaceForTests([](const QString &file) { return QFile::remove(file); });
+    FolderAccessGuard::removeAllowedFolder(dir.path());
+}
+
 // Cancelling at the worst moments.
 void testDownloadAbuse()
 {
@@ -5308,6 +5535,9 @@ int main(int argc, char **argv)
     QFile::remove(appData + QStringLiteral("/custom_sources.json"));
     QFile::remove(appData + QStringLiteral("/hidden_sources.json"));
 
+    // Nothing here may end up in the trash of whoever runs the tests.
+    FileTrash::replaceForTests([](const QString &file) { return QFile::remove(file); });
+
     testHtmlEntities();
     testAppFiles();
     testLanguages();
@@ -5328,6 +5558,8 @@ int main(int argc, char **argv)
     testThumbnailCancel();
     testDownloads();
     testCancelDownloads();
+    testFailedDownloads();
+    testLibraryTrash();
     testDownloadAbuse();
     testTagLinks();
     testShimmieSource();

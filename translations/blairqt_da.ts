@@ -294,6 +294,11 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <location filename="../src/DownloadManager.cpp" line="355"/>
+        <source>serwer zwrócił pusty plik</source>
+        <translation>serveren returnerede en tom fil</translation>
+    </message>
+    <message>
         <source>Pobrano</source>
         <translation>Hentet</translation>
     </message>
@@ -624,9 +629,14 @@ Tags til alle importerede filer (valgfrit, adskilt med mellemrum):</translation>
         <translation>Slet fra bibliotek</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="859"/>
-        <source>Trwale usunąć %1 plik(ów) z dysku i biblioteki? Tej operacji nie można cofnąć.</source>
-        <translation>Slet %1 fil(er) permanent fra disk og bibliotek? Dette kan ikke fortrydes.</translation>
+        <location filename="../src/LibraryTab.cpp" line="1581"/>
+        <source>Przenieść %1 plik(ów) do kosza i usunąć z biblioteki?</source>
+        <translation>Flyt %1 fil(er) til papirkurven og fjern dem fra biblioteket?</translation>
+    </message>
+    <message>
+        <location filename="../src/LibraryTab.cpp" line="1606"/>
+        <source>Nie udało się przenieść do kosza plików: %1. Usunąć je trwale? Tej operacji nie można cofnąć.</source>
+        <translation>Filer, der ikke kunne flyttes til papirkurven: %1. Slet dem permanent? Dette kan ikke fortrydes.</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="893"/>
@@ -862,6 +872,54 @@ Nej - filerne bliver liggende og vises kun under &quot;(alle mapper)&quot;.</tra
     </message>
 </context>
 <context>
+    <name>DownloadStatus</name>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="33"/>
+        <source>Anuluj</source>
+        <translation>Annuller</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="35"/>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>Stopper hentningen. Filer, der allerede er gemt, bliver.</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="85"/>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>Henter: %1 af %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="47"/>
+        <source>Ponów</source>
+        <translation>Prøv igen</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="49"/>
+        <source>Pobiera jeszcze raz tylko to, co się nie udało.</source>
+        <translation>Henter kun det, der mislykkedes, igen.</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="54"/>
+        <source>Ukryj</source>
+        <translation>Skjul</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="104"/>
+        <source>Pobrano: %1, nieudane: %2</source>
+        <translation>Hentet: %1, mislykket: %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="120"/>
+        <source>Pobieranie trwa</source>
+        <translation>Hentning i gang</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="121"/>
+        <source>Do pobrania zostało plików: %1. Przerwać pobieranie i zamknąć program?</source>
+        <translation>Filer, der mangler at blive hentet: %1. Stop hentningen og luk programmet?</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <location filename="../src/MainWindow.cpp" line="151"/>
@@ -1057,18 +1115,6 @@ Nej - filerne bliver liggende og vises kun under &quot;(alle mapper)&quot;.</tra
     <message>
         <source>Anulowano pobieranie, pominięte pliki: %1</source>
         <translation>Download annulleret, filer sprunget over: %1</translation>
-    </message>
-    <message>
-        <source>Anuluj</source>
-        <translation>Annuller</translation>
-    </message>
-    <message>
-        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
-        <translation>Stopper hentningen. Filer, der allerede er gemt, bliver.</translation>
-    </message>
-    <message>
-        <source>Pobieranie: %1 z %2</source>
-        <translation>Henter: %1 af %2</translation>
     </message>
     <message>
         <source>Dodano &quot;%1&quot; do czarnej listy.</source>

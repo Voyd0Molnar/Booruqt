@@ -10,6 +10,7 @@
 #include "AnimatedThumbnails.h"
 #include "DetailsPanel.h"
 #include "DownloadManager.h"
+#include "DownloadStatus.h"
 #include "FolderAccessGuard.h"
 #include "ImageViewerDialog.h"
 #include "ViewerNavigation.h"
@@ -45,7 +46,6 @@
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QProcess>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSettings>
@@ -131,6 +131,10 @@ void MainWindow::saveWindowLayout()
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (!m_downloadStatus->confirmClose(this)) {
+        event->ignore();
+        return;
+    }
     saveWindowLayout();
     QMainWindow::closeEvent(event);
 }
@@ -201,7 +205,9 @@ void MainWindow::buildUi()
     // A long path is cut off instead of making the window wider.
     m_statusLabel->setMinimumWidth(1);
     statusBar()->addWidget(m_statusLabel, 1);
-    buildDownloadProgress();
+    m_downloadStatus = new DownloadStatus(m_downloadManager, this);
+    statusBar()->setMinimumHeight(m_downloadStatus->minimumHeight() + 4);
+    statusBar()->addPermanentWidget(m_downloadStatus);
 
     // Debug log: every request plus status/snippet on empty results.
     auto *logDock = new QDockWidget(tr("Log sieciowy"), this);
@@ -277,7 +283,9 @@ void MainWindow::changeLanguage(const QString &langCode)
     // The switch relaunches the process, which is not something to do silently.
     if (QMessageBox::question(this, tr("Język"),
             tr("Zmiana języka wymaga ponownego uruchomienia aplikacji. Uruchomić ponownie teraz?"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes) {
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes
+        // Asked here: by the time the window closes the new process runs.
+        || !m_downloadStatus->confirmClose(this)) {
         if (QAction *action = m_languageActions.value(currentLang))
             action->setChecked(true);
         return;
@@ -544,48 +552,6 @@ void MainWindow::connectGallery(Tab *tab)
     connect(model, &GalleryModel::dataChanged, m_detailsPanel, [this, model](const QModelIndex &index) {
         if (m_detailsPanel->hasPost())
             m_detailsPanel->updatePreview(model->postAt(index.row()), model->thumbnailAt(index.row()));
-    });
-}
-
-void MainWindow::buildDownloadProgress()
-{
-    auto *box = new QWidget(this);
-    box->setObjectName(QStringLiteral("downloadProgress"));
-    auto *layout = new QHBoxLayout(box);
-    layout->setContentsMargins(0, 0, 0, 0);
-    auto *text = new QLabel(box);
-    text->setObjectName(QStringLiteral("downloadProgressText"));
-    auto *bar = new QProgressBar(box);
-    bar->setTextVisible(false);
-    bar->setFixedWidth(120);
-    auto *cancel = new QPushButton(tr("Anuluj"), box);
-    cancel->setObjectName(QStringLiteral("cancelDownloads"));
-    cancel->setToolTip(tr("Zatrzymuje pobieranie. Zapisane już pliki zostają."));
-    layout->addWidget(text);
-    layout->addWidget(bar);
-    layout->addWidget(cancel);
-    // Room for the button at all times, so the window does not jump.
-    statusBar()->setMinimumHeight(box->sizeHint().height() + 4);
-    statusBar()->addPermanentWidget(box);
-    box->hide();
-    connect(cancel, &QPushButton::clicked, m_downloadManager, &DownloadManager::cancelAll);
-
-    // A picture that is here in a moment needs no bar.
-    auto *delay = new QTimer(box);
-    delay->setSingleShot(true);
-    delay->setInterval(400);
-    connect(delay, &QTimer::timeout, box, &QWidget::show);
-    connect(m_downloadManager, &DownloadManager::progressChanged, box, [=](int done, int total) {
-        if (total == 0) {
-            delay->stop();
-            box->hide();
-            return;
-        }
-        text->setText(tr("Pobieranie: %1 z %2").arg(done).arg(total));
-        bar->setMaximum(total);
-        bar->setValue(done);
-        if (box->isHidden() && !delay->isActive())
-            delay->start();
     });
 }
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(blairqt VERSION 1.4.1 LANGUAGES CXX)
+project(blairqt VERSION 1.4.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -79,6 +79,10 @@ add_executable(blairqt
     src/ImageViewerDialog.cpp
     src/ViewerNavigation.h
     src/ViewerNavigation.cpp
+    src/DownloadStatus.h
+    src/DownloadStatus.cpp
+    src/FileTrash.h
+    src/FileTrash.cpp
     src/FolderAccessGuard.h
     src/FolderAccessGuard.cpp
     src/ThemeManager.h
@@ -266,6 +270,8 @@ if(BUILD_TESTING)
         src/GalleryView.cpp
         src/ThemeManager.cpp
         src/DownloadManager.cpp
+        src/DownloadStatus.cpp
+        src/FileTrash.cpp
         src/FolderAccessGuard.cpp
         src/SourceManager.cpp
         src/SourceDetector.cpp

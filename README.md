@@ -104,8 +104,8 @@ Gentoo — drop the ebuild into a local overlay:
 
 ```bash
 mkdir -p /var/db/repos/local/media-gfx/blairqt
-cp blairqt-1.4.1.ebuild /var/db/repos/local/media-gfx/blairqt/
-ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.4.1.ebuild manifest
+cp blairqt-1.4.2.ebuild /var/db/repos/local/media-gfx/blairqt/
+ebuild /var/db/repos/local/media-gfx/blairqt/blairqt-1.4.2.ebuild manifest
 emerge -av media-gfx/blairqt
 ```
 
@@ -195,7 +195,9 @@ from inside the app and the tags follow; re-downloading a post you already
 have is detected and skipped. A download is written to a temporary file and
 renamed only when complete, so a broken transfer never leaves half an image
 behind. A large batch runs six at a time and the rest wait their turn; the
-status bar shows how far it is, with a button to cancel. In the search results
+status bar shows how far it is, with a button to cancel. If some files fail,
+it says how many at the end and **Retry** asks for just those again; closing
+the program with downloads still to do asks first. In the search results
 a tick marks posts you already have, an arrow those on their way. The Library
 tab picks up what arrives by itself.
 
@@ -205,6 +207,9 @@ you move it, and it is what lets another tool (or you, with `grep`) read the
 tags without touching the database. The metadata is stored as `.txt` as well,
 because why not — txt is cheap. **Edit tags...** (right-click) changes
 them; **Restore original tags** undoes it.
+
+**Delete** moves pictures to the system's trash, together with their tags
+sidecars. Where there is no trash the app asks before deleting for good.
 
 **Import files...**, or files and folders dropped on the grid, copy
 pictures from elsewhere into the chosen folder, with any tags you type in.

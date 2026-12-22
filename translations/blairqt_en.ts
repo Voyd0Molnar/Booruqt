@@ -294,6 +294,11 @@
 <context>
     <name>DownloadManager</name>
     <message>
+        <location filename="../src/DownloadManager.cpp" line="355"/>
+        <source>serwer zwrócił pusty plik</source>
+        <translation>the server returned an empty file</translation>
+    </message>
+    <message>
         <source>Pobrano</source>
         <translation>Downloaded</translation>
     </message>
@@ -624,9 +629,14 @@ Tags for all imported files (optional, separated by spaces):</translation>
         <translation>Delete from library</translation>
     </message>
     <message>
-        <location filename="../src/LibraryTab.cpp" line="859"/>
-        <source>Trwale usunąć %1 plik(ów) z dysku i biblioteki? Tej operacji nie można cofnąć.</source>
-        <translation>Permanently delete %1 file(s) from disk and the library? This cannot be undone.</translation>
+        <location filename="../src/LibraryTab.cpp" line="1581"/>
+        <source>Przenieść %1 plik(ów) do kosza i usunąć z biblioteki?</source>
+        <translation>Move %1 file(s) to the trash and remove them from the library?</translation>
+    </message>
+    <message>
+        <location filename="../src/LibraryTab.cpp" line="1606"/>
+        <source>Nie udało się przenieść do kosza plików: %1. Usunąć je trwale? Tej operacji nie można cofnąć.</source>
+        <translation>Files that could not be moved to the trash: %1. Delete them permanently? This cannot be undone.</translation>
     </message>
     <message>
         <location filename="../src/LibraryTab.cpp" line="893"/>
@@ -862,6 +872,54 @@ No - the files stay where they are and are only visible under &quot;(all folders
     </message>
 </context>
 <context>
+    <name>DownloadStatus</name>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="33"/>
+        <source>Anuluj</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="35"/>
+        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
+        <translation>Stops downloading. Files already saved stay.</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="85"/>
+        <source>Pobieranie: %1 z %2</source>
+        <translation>Downloading: %1 of %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="47"/>
+        <source>Ponów</source>
+        <translation>Retry</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="49"/>
+        <source>Pobiera jeszcze raz tylko to, co się nie udało.</source>
+        <translation>Downloads only what failed again.</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="54"/>
+        <source>Ukryj</source>
+        <translation>Hide</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="104"/>
+        <source>Pobrano: %1, nieudane: %2</source>
+        <translation>Downloaded: %1, failed: %2</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="120"/>
+        <source>Pobieranie trwa</source>
+        <translation>Download in progress</translation>
+    </message>
+    <message>
+        <location filename="../src/DownloadStatus.cpp" line="121"/>
+        <source>Do pobrania zostało plików: %1. Przerwać pobieranie i zamknąć program?</source>
+        <translation>Files still to download: %1. Stop downloading and close the program?</translation>
+    </message>
+</context>
+<context>
     <name>MainWindow</name>
     <message>
         <location filename="../src/MainWindow.cpp" line="151"/>
@@ -1057,18 +1115,6 @@ No - the files stay where they are and are only visible under &quot;(all folders
     <message>
         <source>Anulowano pobieranie, pominięte pliki: %1</source>
         <translation>Download cancelled, files skipped: %1</translation>
-    </message>
-    <message>
-        <source>Anuluj</source>
-        <translation>Cancel</translation>
-    </message>
-    <message>
-        <source>Zatrzymuje pobieranie. Zapisane już pliki zostają.</source>
-        <translation>Stops downloading. Files already saved stay.</translation>
-    </message>
-    <message>
-        <source>Pobieranie: %1 z %2</source>
-        <translation>Downloading: %1 of %2</translation>
     </message>
     <message>
         <source>Dodano &quot;%1&quot; do czarnej listy.</source>

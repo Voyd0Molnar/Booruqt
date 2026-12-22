@@ -8,6 +8,7 @@
 #include "LibraryTab.h"
 #include "Blacklist.h"
 #include "DownloadManager.h"
+#include "FileTrash.h"
 #include "FolderAccessGuard.h"
 #include "GalleryModel.h"
 #include "GalleryView.h"
@@ -1569,42 +1570,69 @@ void LibraryTab::applyEditedTags(const QString &path, const QStringList &tags)
 
 void LibraryTab::deleteSelectedLibraryItems()
 {
-    const QModelIndexList selected = m_libraryView->selectionModel()->selectedIndexes();
-    if (selected.isEmpty())
+    // Kept as paths: rows may shift while the questions below are open.
+    QStringList paths;
+    for (const QModelIndex &index : m_libraryView->selectionModel()->selectedIndexes())
+        paths.append(m_libraryModel->postAt(index.row()).localFilePath);
+    if (paths.isEmpty())
         return;
 
-    const auto button = QMessageBox::question(this, tr("Usuń z biblioteki"),
-        tr("Trwale usunąć %1 plik(ów) z dysku i biblioteki? Tej operacji nie można cofnąć.").arg(selected.size()),
-        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
-    if (button != QMessageBox::Yes)
+    if (QMessageBox::question(this, tr("Usuń z biblioteki"),
+            tr("Przenieść %1 plik(ów) do kosza i usunąć z biblioteki?").arg(paths.size()),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
         return;
+    }
 
-    QList<int> rows;
-    int failed = 0;
+    // Only the actual disk write is allow-list-gated - a stale/orphaned DB row
+    // (file already gone, or outside the allow-list) must still be removable,
+    // since that's just our own index, not a filesystem write.
+    QStringList toTrash;
     // Files outside the allowed folders: their index entry goes, they stay.
     int leftOnDisk = 0;
-    for (const QModelIndex &idx : selected) {
-        const Post &post = m_libraryModel->postAt(idx.row());
-        if (!post.localFilePath.isEmpty()) {
-            // Only the actual disk write is allow-list-gated - a stale/orphaned
-            // DB row (file already gone, or outside the allow-list) must still
-            // be removable, since that's just our own index, not a filesystem write.
-            const bool exists = QFile::exists(post.localFilePath);
-            if (exists && !FolderAccessGuard::isAllowed(post.localFilePath)) {
-                ++leftOnDisk;
-            } else if (exists) {
-                // A file that stays on disk keeps its row: dropping only the
-                // index entry would hide a file the user believes is gone.
-                if (!QFile::remove(post.localFilePath)) {
-                    ++failed;
-                    continue;
-                }
-                QFile::remove(DownloadManager::sidecarPathFor(post.localFilePath));
-            }
-            if (m_library)
-                m_library->removePost(post.localFilePath);
-        }
-        rows.append(idx.row());
+    for (const QString &path : std::as_const(paths)) {
+        if (path.isEmpty() || !QFile::exists(path))
+            continue;
+        if (FolderAccessGuard::isAllowed(path))
+            toTrash.append(path);
+        else
+            ++leftOnDisk;
+    }
+
+    // A file that stays on disk keeps its row: dropping only the index entry
+    // would hide a file the user believes is gone.
+    QStringList kept = FileTrash::moveToTrash(toTrash);
+    int failed = 0;
+    if (!kept.isEmpty() && QMessageBox::question(this, tr("Usuń z biblioteki"),
+            tr("Nie udało się przenieść do kosza plików: %1. Usunąć je trwale? Tej operacji nie można cofnąć.")
+                .arg(kept.size()),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+        kept.removeIf([](const QString &path) { return QFile::remove(path); });
+        failed = int(kept.size());
+    }
+
+    // The tags follow the picture into the trash, so both can come back.
+    QStringList sidecars;
+    for (const QString &path : std::as_const(toTrash)) {
+        const QString sidecar = DownloadManager::sidecarPathFor(path);
+        if (!kept.contains(path) && QFile::exists(sidecar))
+            sidecars.append(sidecar);
+    }
+    for (const QString &sidecar : FileTrash::moveToTrash(sidecars))
+        QFile::remove(sidecar);
+
+    const QSet<QString> keptPaths(kept.cbegin(), kept.cend());
+    QSet<QString> gone;
+    for (const QString &path : std::as_const(paths)) {
+        if (keptPaths.contains(path))
+            continue;
+        gone.insert(path);
+        if (m_library && !path.isEmpty())
+            m_library->removePost(path);
+    }
+    QList<int> rows;
+    for (int row = 0; row < m_libraryModel->rowCount(); ++row) {
+        if (gone.contains(m_libraryModel->postAt(row).localFilePath))
+            rows.append(row);
     }
 
     m_libraryModel->removeRows(rows);
@@ -1614,7 +1642,7 @@ void LibraryTab::deleteSelectedLibraryItems()
     m_libraryModel->resetMissingThumbnails();
     requestVisibleLibraryThumbnails();
     QString status = tr("Usunięto %1 plik(ów) (%2 wszystkich w bibliotece).")
-        .arg(rows.size() - leftOnDisk).arg(m_library ? m_library->count() : 0);
+        .arg(gone.size() - leftOnDisk).arg(m_library ? m_library->count() : 0);
     if (failed > 0)
         status += QLatin1Char(' ') + tr("%1 nie dało się usunąć (brak uprawnień?).").arg(failed);
     // Without this the user would take a file that is still there for gone.
