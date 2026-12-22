@@ -8,6 +8,7 @@
 #include "LibraryTab.h"
 #include "Blacklist.h"
 #include "DownloadManager.h"
+#include "Question.h"
 #include "FileTrash.h"
 #include "FolderAccessGuard.h"
 #include "GalleryModel.h"
@@ -666,9 +667,8 @@ void LibraryTab::chooseDownloadDir()
             return;
         }
         if (!info.exists()) {
-            if (QMessageBox::question(&dialog, tr("Folder pobierania"),
-                    tr("Folder %1 nie istnieje. Utworzyć go?").arg(QDir::toNativeSeparators(path)),
-                    QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes) {
+            if (!askYesNo(&dialog, tr("Folder pobierania"),
+                    tr("Folder %1 nie istnieje. Utworzyć go?").arg(QDir::toNativeSeparators(path)))) {
                 return;
             }
             if (!QDir().mkpath(path)) {
@@ -731,11 +731,10 @@ void LibraryTab::changeDownloadDir(const QString &newDir)
 
     bool moveLibrary = false;
     if (!oldPosts.isEmpty()) {
-        moveLibrary = QMessageBox::question(this, tr("Folder pobierania"),
+        moveLibrary = askYesNo(this, tr("Folder pobierania"),
             tr("W starym folderze jest %1 plik(ów) z biblioteki. Przenieść je razem z podfolderami "
                "i tagami do nowego folderu?\n\nNie - pliki zostaną w starym miejscu i będą widoczne "
-               "tylko w \"(wszystkie foldery)\".").arg(oldPosts.size()),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes;
+               "tylko w \"(wszystkie foldery)\".").arg(oldPosts.size()));
     }
 
     m_downloadManager->setDownloadDir(dir);
@@ -1283,8 +1282,7 @@ void LibraryTab::deleteLibraryFolder(const QString &folderName)
         : tr("Folder \"%1\" zawiera %2 plik(ów). Zostaną przeniesione do folderu głównego, "
              "a pusty folder zostanie usunięty. Kontynuować?").arg(folderName).arg(visibleFiles.size());
 
-    if (QMessageBox::question(this, tr("Usuń folder"), question,
-                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+    if (!askYesNo(this, tr("Usuń folder"), question, QMessageBox::No)) {
         return;
     }
 
@@ -1653,9 +1651,8 @@ void LibraryTab::deleteSelectedLibraryItems()
     if (paths.isEmpty())
         return;
 
-    if (QMessageBox::question(this, tr("Usuń z biblioteki"),
-            tr("Przenieść %1 plik(ów) do kosza i usunąć z biblioteki?").arg(paths.size()),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+    if (!askYesNo(this, tr("Usuń z biblioteki"),
+            tr("Przenieść %1 plik(ów) do kosza i usunąć z biblioteki?").arg(paths.size()), QMessageBox::No)) {
         return;
     }
 
@@ -1679,10 +1676,9 @@ void LibraryTab::deleteSelectedLibraryItems()
     QStringList kept = FileTrash::moveToTrash(toTrash);
     const QStringList noTrash = kept;
     int failed = 0;
-    if (!kept.isEmpty() && QMessageBox::question(this, tr("Usuń z biblioteki"),
+    if (!kept.isEmpty() && askYesNo(this, tr("Usuń z biblioteki"),
             tr("Nie udało się przenieść do kosza plików: %1. Usunąć je trwale? Tej operacji nie można cofnąć.")
-                .arg(kept.size()),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+                .arg(kept.size()), QMessageBox::No)) {
         kept.removeIf([](const QString &path) { return QFile::remove(path); });
         failed = int(kept.size());
     }

@@ -1523,4 +1523,29 @@ Nein - die Dateien bleiben am alten Ort und sind nur unter &quot;(alle Ordner)&q
         <translation>Nächste Seite wird geladen...</translation>
     </message>
 </context>
+<context>
+    <!-- Qt's own buttons. Their translations are a separate package on Linux
+         and are not in the Windows and macOS downloads. -->
+    <name>QPlatformTheme</name>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>&amp;Yes</source>
+        <translation>&amp;Ja</translation>
+    </message>
+    <message>
+        <source>&amp;No</source>
+        <translation>&amp;Nein</translation>
+    </message>
+</context>
 </TS>

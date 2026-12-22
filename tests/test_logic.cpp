@@ -25,8 +25,10 @@
 #include "sources/GelbooruHtmlSource.h"
 #include "sources/PythonPluginSource.h"
 #include "NetworkLog.h"
+#include "Question.h"
 #include "ThumbnailLoader.h"
 #include "ThemeManager.h"
+#include "DialogButtonTexts.h"
 #include "DownloadManager.h"
 #include "DownloadStatus.h"
 #include "FileTrash.h"
@@ -228,6 +230,29 @@ void testLanguages()
         if (settingsWord.contains(code))
             equal(qPrintable(QStringLiteral("%1: \"Settings\"").arg(code)),
                   translator.translate("MainWindow", "Ustawienia"), settingsWord.value(code));
+    }
+    // Qt's own buttons follow the program's language on every system.
+    const QHash<QString, QString> yes = {
+        {QStringLiteral("pl"), QStringLiteral("&Tak")}, {QStringLiteral("en"), QStringLiteral("&Yes")},
+        {QStringLiteral("de"), QStringLiteral("&Ja")}, {QStringLiteral("da"), QStringLiteral("&Ja")},
+        {QStringLiteral("ru"), QStringLiteral("&Да")}, {QStringLiteral("zh_CN"), QStringLiteral("是(&Y)")},
+        {QStringLiteral("ja"), QStringLiteral("はい(&Y)")},
+    };
+    for (const auto &language : interfaceLanguages()) {
+        QTranslator translator;
+        const bool loaded = translator.load(findAppFile(QStringLiteral("translations/blairqt_%1.qm").arg(language.first)));
+        QCoreApplication::installTranslator(&translator);
+        DialogButtonTexts texts;
+        qApp->installEventFilter(&texts);
+        QMessageBox box(QMessageBox::Question, QString(), QString(), QMessageBox::Yes | QMessageBox::No);
+        // As a desktop's theme in another language leaves it.
+        box.button(QMessageBox::Yes)->setText(QStringLiteral("&Oui"));
+        QPushButton *own = box.addButton(QStringLiteral("&Oui"), QMessageBox::ActionRole);
+        box.show();
+        equal("a button with a text of its own keeps it", own->text(), QStringLiteral("&Oui"));
+        equal(qPrintable(QStringLiteral("%1: \"Yes\" on a button").arg(language.first)),
+              loaded ? box.button(QMessageBox::Yes)->text() : QStringLiteral("no file"), yes.value(language.first));
+        QCoreApplication::removeTranslator(&translator);
     }
     check("the menu names every language in its own script",
           interfaceLanguages().size() == 7 && interfaceLanguages().at(5).second == QStringLiteral("简体中文")
@@ -3205,8 +3230,11 @@ ModalScript::Step answerBox(QMessageBox::StandardButton button, QString *text = 
         auto *box = qobject_cast<QMessageBox *>(modal);
         if (!box || !box->button(button))
             return false;
-        if (text)
+        if (text) {
             *text = box->text();
+            if (auto *enter = qobject_cast<QPushButton *>(box->button(QMessageBox::No)); enter && enter->isDefault())
+                *text += QStringLiteral(" [Enter: no]");
+        }
         box->button(button)->click();
         return true;
     };
@@ -3307,6 +3335,26 @@ void testCancelDownloads()
     waitFor(5000, [&]() { return finished == 3; });
     check("a cancelled file downloads after all", QFile::exists(dir.filePath(QStringLiteral("Test_4.png")))
               && manager.runningCount() == 0);
+}
+
+// Enter presses the button it should, whatever the desktop's theme.
+void testQuestions()
+{
+    begin("Questions: what Enter answers");
+    for (const QMessageBox::StandardButton onEnter : {QMessageBox::No, QMessageBox::Yes}) {
+        ModalScript script({[](QWidget *modal) {
+            auto *box = qobject_cast<QMessageBox *>(modal);
+            QWidget *target = box ? box->focusWidget() : nullptr;
+            if (!target)
+                return false;
+            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+            QCoreApplication::sendEvent(target, &enter);
+            return true;
+        }});
+        const bool yes = askYesNo(nullptr, QStringLiteral("t"), QStringLiteral("q"), onEnter);
+        check(onEnter == QMessageBox::No ? "Enter says no" : "Enter says yes",
+              script.done == 1 && yes == (onEnter == QMessageBox::Yes));
+    }
 }
 
 // Failed downloads are told at the end and can be tried again.
@@ -3434,7 +3482,8 @@ void testFailedDownloads()
         ModalScript script({answerBox(QMessageBox::No, &question)});
         check("No keeps it open", !status.confirmClose(&status) && script.done == 1);
     }
-    check("and says how many are left", question.contains(QStringLiteral(": 10.")), question);
+    check("and says how many are left", question.contains(QStringLiteral(": 10."))
+              && question.endsWith(QStringLiteral("[Enter: no]")), question);
     check("the downloads go on", manager.runningCount() == DownloadManager::kMaxParallel && manager.queuedCount() == 4);
     {
         ModalScript script({answerBox(QMessageBox::Yes, &question)});
@@ -3499,7 +3548,8 @@ void testLibraryTrash()
         ModalScript script({answerBox(QMessageBox::No, &first)});
         remove(QStringLiteral("t0"));
         check("No deletes nothing", script.done == 1 && rows() == 6 && QFile::exists(path(0)) && trashed.isEmpty());
-        check("the question speaks of the trash", first.contains(QStringLiteral("kosza")), first);
+        check("the question speaks of the trash", first.contains(QStringLiteral("kosza"))
+                  && first.endsWith(QStringLiteral("[Enter: no]")), first);
     }
     {
         ModalScript script({answerBox(QMessageBox::Yes)});
@@ -3513,7 +3563,8 @@ void testLibraryTrash()
     {
         ModalScript script({answerBox(QMessageBox::Yes), answerBox(QMessageBox::No, &second)});
         remove(QStringLiteral("t2 t3"));
-        check("no trash for one: asked once more", script.done == 2 && second.contains(QStringLiteral(": 1.")), second);
+        check("no trash for one: asked once more", script.done == 2 && second.contains(QStringLiteral(": 1."))
+                  && second.endsWith(QStringLiteral("[Enter: no]")), second);
         check("No keeps that one, with its row and tags", rows() == 3 && QFile::exists(path(3))
                   && sidecarOf(path(3)) == QStringList{QStringLiteral("cat")} && library.count() == 3);
         check("the other one is in the trash", !QFile::exists(path(2)) && trashed.contains(QStringLiteral("t2.png")));
@@ -5689,6 +5740,7 @@ int main(int argc, char **argv)
     testThumbnailCancel();
     testDownloads();
     testCancelDownloads();
+    testQuestions();
     testFailedDownloads();
     testLibraryTrash();
     testTrashComesBack();

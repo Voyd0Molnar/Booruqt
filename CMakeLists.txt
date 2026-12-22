@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(blairqt VERSION 1.4.2 LANGUAGES CXX)
+project(blairqt VERSION 1.4.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -79,10 +79,14 @@ add_executable(blairqt
     src/ImageViewerDialog.cpp
     src/ViewerNavigation.h
     src/ViewerNavigation.cpp
+    src/DialogButtonTexts.h
+    src/DialogButtonTexts.cpp
     src/DownloadStatus.h
     src/DownloadStatus.cpp
     src/FileTrash.h
     src/FileTrash.cpp
+    src/Question.h
+    src/Question.cpp
     src/FolderAccessGuard.h
     src/FolderAccessGuard.cpp
     src/ThemeManager.h
@@ -186,6 +190,7 @@ find_program(LRELEASE_EXECUTABLE NAMES lrelease6 lrelease-qt6 lrelease HINTS "${
 find_program(LUPDATE_EXECUTABLE NAMES lupdate6 lupdate-qt6 lupdate HINTS "${BLAIRQT_QT_BIN_DIR}")
 
 set(BLAIRQT_TS_FILES
+    ${CMAKE_CURRENT_SOURCE_DIR}/translations/blairqt_pl.ts
     ${CMAKE_CURRENT_SOURCE_DIR}/translations/blairqt_en.ts
     ${CMAKE_CURRENT_SOURCE_DIR}/translations/blairqt_de.ts
     ${CMAKE_CURRENT_SOURCE_DIR}/translations/blairqt_da.ts
@@ -270,8 +275,10 @@ if(BUILD_TESTING)
         src/GalleryView.cpp
         src/ThemeManager.cpp
         src/DownloadManager.cpp
+        src/DialogButtonTexts.cpp
         src/DownloadStatus.cpp
         src/FileTrash.cpp
+        src/Question.cpp
         src/FolderAccessGuard.cpp
         src/SourceManager.cpp
         src/SourceDetector.cpp

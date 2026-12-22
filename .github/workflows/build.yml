@@ -33,6 +33,8 @@ jobs:
   arch:
     name: Arch Linux
     runs-on: ubuntu-latest
+    # A job takes 7 minutes at most; one that hangs would run for 6 hours.
+    timeout-minutes: 30
     container: archlinux:latest
     steps:
       - name: Install build tools
@@ -68,6 +70,7 @@ jobs:
   deb:
     name: ${{ matrix.label }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # One .deb per release: each ships a different Qt, and dpkg-shlibdeps
     # writes the Qt version found at build time as the minimum. A package
     # built on Debian 13 (Qt 6.8) would refuse to install on Ubuntu 24.04
@@ -121,6 +124,7 @@ jobs:
   rpm:
     name: Fedora ${{ matrix.release }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # One .rpm per release, for the same reason as the .deb: rpmbuild writes
     # the Qt version found at build time (libQt6Core.so.6(Qt_6.10)) as a
     # requirement, which an older Fedora cannot meet.
@@ -171,6 +175,7 @@ jobs:
   flatpak:
     name: Flatpak
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # Flathub's image with flatpak-builder and the KDE runtime and SDK the
     # manifest asks for. flatpak-builder sandboxes the build, which needs a
     # privileged container.
@@ -198,6 +203,7 @@ jobs:
   windows:
     name: Windows
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -280,6 +286,7 @@ jobs:
           # 1. The files the program needs at run time.
           $required = @(
             'blairqt.exe', 'README.txt', 'vc_redist.x64.exe', 'plugin_runner.py', 'tools\html_scrape_bridge.py',
+            'translations\blairqt_pl.qm',
             'translations\blairqt_en.qm', 'translations\blairqt_de.qm',
             'translations\blairqt_da.qm', 'translations\blairqt_ru.qm',
             'translations\blairqt_zh_CN.qm', 'translations\blairqt_ja.qm',
@@ -396,6 +403,7 @@ jobs:
     name: macOS
     # Apple Silicon runner; the package is arm64 only.
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
@@ -460,6 +468,7 @@ jobs:
   freebsd:
     name: FreeBSD ${{ matrix.release }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # A package records the FreeBSD major version it was built on, and pkg
     # refuses one built for another major version.
     strategy:
@@ -499,6 +508,7 @@ jobs:
   openbsd:
     name: OpenBSD ${{ matrix.release }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # The two releases OpenBSD supports. A package carries the versions of
     # the libraries it was built against, which change between releases.
     strategy:

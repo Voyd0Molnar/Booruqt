@@ -18,6 +18,7 @@
 #include "SafeMode.h"
 #include "LibraryTab.h"
 #include "NetworkLog.h"
+#include "Question.h"
 #include "SearchTab.h"
 #include "ThemeManager.h"
 #include "Blacklist.h"
@@ -281,9 +282,8 @@ void MainWindow::changeLanguage(const QString &langCode)
         return;
 
     // The switch relaunches the process, which is not something to do silently.
-    if (QMessageBox::question(this, tr("Język"),
-            tr("Zmiana języka wymaga ponownego uruchomienia aplikacji. Uruchomić ponownie teraz?"),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) != QMessageBox::Yes
+    if (!askYesNo(this, tr("Język"),
+            tr("Zmiana języka wymaga ponownego uruchomienia aplikacji. Uruchomić ponownie teraz?"))
         // Asked here: by the time the window closes the new process runs.
         || !m_downloadStatus->confirmClose(this)) {
         if (QAction *action = m_languageActions.value(currentLang))

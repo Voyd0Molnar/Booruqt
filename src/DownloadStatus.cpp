@@ -6,6 +6,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #include "DownloadStatus.h"
 #include "DownloadManager.h"
+#include "Question.h"
 
 #include <QHBoxLayout>
 #include <QLabel>
@@ -117,9 +118,8 @@ void DownloadStatus::showFailures()
 bool DownloadStatus::confirmClose(QWidget *parent)
 {
     const int left = m_downloads->runningCount() + m_downloads->queuedCount();
-    if (left > 0 && QMessageBox::question(parent, tr("Pobieranie trwa"),
-            tr("Do pobrania zostało plików: %1. Przerwać pobieranie i zamknąć program?").arg(left),
-            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+    if (left > 0 && !askYesNo(parent, tr("Pobieranie trwa"),
+            tr("Do pobrania zostało plików: %1. Przerwać pobieranie i zamknąć program?").arg(left), QMessageBox::No)) {
         return false;
     }
     m_downloads->cancelAll();

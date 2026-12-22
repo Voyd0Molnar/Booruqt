@@ -1523,4 +1523,29 @@ Nej - filerne bliver liggende og vises kun under &quot;(alle mapper)&quot;.</tra
         <translation>Indlæser næste side...</translation>
     </message>
 </context>
+<context>
+    <!-- Qt's own buttons. Their translations are a separate package on Linux
+         and are not in the Windows and macOS downloads. -->
+    <name>QPlatformTheme</name>
+    <message>
+        <source>OK</source>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuller</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Luk</translation>
+    </message>
+    <message>
+        <source>&amp;Yes</source>
+        <translation>&amp;Ja</translation>
+    </message>
+    <message>
+        <source>&amp;No</source>
+        <translation>&amp;Nej</translation>
+    </message>
+</context>
 </TS>

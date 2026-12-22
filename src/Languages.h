@@ -12,9 +12,9 @@
 #include <QString>
 #include <QStringList>
 
-// The interface languages: code (the translations/blairqt_<code>.qm name,
-// "pl" being the source language with no file) and the name shown in the
-// language menu, in that language.
+// The interface languages: code (the translations/blairqt_<code>.qm name) and
+// the name shown in the language menu, in that language. "pl" is the source
+// language: its file holds only the texts of Qt's own buttons.
 inline QList<QPair<QString, QString>> interfaceLanguages()
 {
     return {

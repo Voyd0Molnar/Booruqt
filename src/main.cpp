@@ -8,6 +8,7 @@
 #include <QApplication>
 #include <QTranslator>
 #include <QSettings>
+#include "DialogButtonTexts.h"
 #include "MainWindow.h"
 #include "ThemeManager.h"
 #include "AppInfo.h"
@@ -37,10 +38,10 @@ int main(int argc, char *argv[])
     const QString langCode = settings.value(QStringLiteral("language"), MainWindow::defaultLanguageCode()).toString();
 
     QTranslator translator;
-    if (langCode != QStringLiteral("pl")) {
-        if (loadTranslation(translator, langCode))
-            app.installTranslator(&translator);
-    }
+    if (loadTranslation(translator, langCode))
+        app.installTranslator(&translator);
+    DialogButtonTexts buttonTexts;
+    app.installEventFilter(&buttonTexts);
 
     MainWindow window;
     window.show();

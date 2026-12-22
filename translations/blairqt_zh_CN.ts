@@ -1523,4 +1523,29 @@ Nie - pliki zostaną w starym miejscu i będą widoczne tylko w &quot;(wszystkie
         <translation>正在加载下一页...</translation>
     </message>
 </context>
+<context>
+    <!-- Qt's own buttons. Their translations are a separate package on Linux
+         and are not in the Windows and macOS downloads. -->
+    <name>QPlatformTheme</name>
+    <message>
+        <source>OK</source>
+        <translation>确定</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>&amp;Yes</source>
+        <translation>是(&amp;Y)</translation>
+    </message>
+    <message>
+        <source>&amp;No</source>
+        <translation>否(&amp;N)</translation>
+    </message>
+</context>
 </TS>

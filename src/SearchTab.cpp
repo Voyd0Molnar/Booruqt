@@ -15,6 +15,7 @@
 #include "GalleryView.h"
 #include "LibraryDatabase.h"
 #include "NetworkLog.h"
+#include "Question.h"
 #include "Paging.h"
 #include "SafeMode.h"
 #include "SavedSearches.h"
@@ -656,8 +657,8 @@ void SearchTab::deleteCurrentSource()
         return;
     const QString name = m_selectedMergeSources.first();
 
-    if (QMessageBox::question(this, tr("Usuń źródło"),
-            tr("Na pewno usunąć \"%1\" z listy źródeł?").arg(name)) != QMessageBox::Yes) {
+    if (!askYesNo(this, tr("Usuń źródło"),
+            tr("Na pewno usunąć \"%1\" z listy źródeł?").arg(name))) {
         return;
     }
 
@@ -789,9 +790,8 @@ void SearchTab::saveCurrentSearch()
         return;
     for (const auto &entry : SavedSearches::all()) {
         if (entry.name == name
-            && QMessageBox::question(this, tr("Zapisz wyszukiwanie"),
-                                     tr("Wyszukiwanie \"%1\" już istnieje. Zastąpić je?").arg(name))
-                   != QMessageBox::Yes) {
+            && !askYesNo(this, tr("Zapisz wyszukiwanie"),
+                                     tr("Wyszukiwanie \"%1\" już istnieje. Zastąpić je?").arg(name))) {
             return;
         }
     }
