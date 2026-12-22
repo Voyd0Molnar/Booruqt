@@ -4,7 +4,10 @@
 The `_QT` is not the toolkit — it stands for Cute, which happens to be how
 the toolkit is pronounced anyway.*
 
-A desktop booru client. Qt6, C++, no Electron.
+A desktop booru client. Qt6, C++, no Electron. Runs on Linux, FreeBSD,
+OpenBSD, Windows and macOS.
+
+![Searching Safebooru, zooming, picking five posts and downloading them into the library](docs/blairqt-search.gif)
 
 B.LAIR_QT is native software for browsing boorus with a local gallery. What
 separates it from other booru clients is that the gallery acts as the booru
@@ -23,27 +26,42 @@ HTML-scrape bridge.
 What it does not do: play sound, log into accounts, upload anything, or
 sandbox plugins.
 
-![Searching Safebooru; the details panel shows the clicked post](docs/screenshot-search.png)
-
-![The Library tab: downloaded posts, searchable by tag, in real folders](docs/screenshot-library.png)
+[Install](#quickstart) · [Sources](#sources) · [Library](#library) ·
+[Blacklist](#blacklist) · [Plugins](#plugins) · [Data locations](#data-locations) ·
+[Contributing](#contributing)
 
 ## Quickstart
 
-Prebuilt packages are attached to each
-[release on GitHub](https://github.com/Voyd0Molnar/Booruqt/releases). Download the
-one for your system, then (with the version you downloaded):
+Download the package for your system from the
+[latest release](https://github.com/Voyd0Molnar/Booruqt/releases/latest),
+then:
 
-```bash
-sudo pacman -U blairqt-<version>-1-x86_64.pkg.tar.zst       # Arch
-sudo apt install ./blairqt_<version>-debian13_amd64.deb     # Debian 13
-sudo apt install ./blairqt_<version>-ubuntu26.04_amd64.deb  # Ubuntu 26.04 (or -ubuntu24.04)
-sudo dnf install ./blairqt-<version>-1.fc44.x86_64.rpm      # Fedora 44 (or .fc43)
-sudo pkg add blairqt-<version>-freebsd15-amd64.pkg          # FreeBSD 15 (or -freebsd14)
-doas pkg_add -D unsigned ./blairqt-<version>-openbsd80.tgz  # OpenBSD 8.0 (or -openbsd79)
-flatpak install --user ./blairqt-<version>-x86_64.flatpak   # any Linux with Flatpak
-```
+| System | Install |
+|---|---|
+| Arch | `sudo pacman -U blairqt-<version>-1-x86_64.pkg.tar.zst` |
+| Debian 13 | `sudo apt install ./blairqt_<version>-debian13_amd64.deb` |
+| Ubuntu 26.04, 24.04 | `sudo apt install ./blairqt_<version>-ubuntu26.04_amd64.deb` |
+| Fedora 44, 43 | `sudo dnf install ./blairqt-<version>-1.fc44.x86_64.rpm` |
+| Any Linux with Flatpak | `flatpak install --user ./blairqt-<version>-x86_64.flatpak` |
+| FreeBSD 15, 14 | `sudo pkg add blairqt-<version>-freebsd15-amd64.pkg` |
+| OpenBSD 8.0, 7.9 | `doas pkg_add -D unsigned ./blairqt-<version>-openbsd80.tgz` |
+| Windows, 64-bit | unpack the zip, run `vc_redist.x64.exe` once, then `blairqt.exe` |
+| macOS, Apple Silicon | open the `.dmg`, drag `blairqt` to Applications |
 
-Arch: the packages are signed, so `pacman -U` can also take a release's
+Where two versions of a system are listed, the file name says which one it is
+for.
+
+On first start a welcome screen asks which sources to load. Nothing explicit
+is enabled unless you pick it. Type tags, hit Enter, drag the slider if the
+thumbnails are the wrong size. Right-click a post to download it or to
+blacklist a tag.
+
+### Notes per system
+
+<details>
+<summary>Arch: trusting the signing key</summary>
+
+The packages are signed, so `pacman -U` can also take a release's
 address. Once per computer, trust the key they are signed with
 (fingerprint `8E5BE1576DAA07CFFBE4FE66BCFC9EF7CA9E68B7`):
 
@@ -53,12 +71,19 @@ sudo pacman-key --add re-v0-packages.asc
 sudo pacman-key --lsign-key 8E5BE1576DAA07CFFBE4FE66BCFC9EF7CA9E68B7
 ```
 
-OpenBSD's `pkg_add` trusts only packages the OpenBSD project signed, hence
-`-D unsigned`.
+</details>
+
+<details>
+<summary>Fedora: MP4 videos do not play</summary>
 
 Fedora ships FFmpeg without some patented codecs. If MP4 videos do not
 play, install the full FFmpeg from [RPM Fusion](https://rpmfusion.org):
 `sudo dnf swap ffmpeg-free ffmpeg --allowerasing`.
+
+</details>
+
+<details>
+<summary>Flatpak: starting it, folders on another drive, plugins</summary>
 
 The Flatpak fetches its runtime (KDE, Qt 6.10) from Flathub on install and
 starts with `flatpak run io.gitlab.re_v0.blairqt` or from the application
@@ -73,23 +98,67 @@ Inside the Flatpak, Python plugins get the runtime's Python 3 and its
 standard library only, so a plugin that needs extra modules (such as the
 Newgrounds example) does not run there.
 
-Windows (64-bit): unpack `blairqt-<version>-windows-x64.zip` anywhere. Once
+</details>
+
+<details>
+<summary>OpenBSD: why <code>-D unsigned</code></summary>
+
+OpenBSD's `pkg_add` trusts only packages the OpenBSD project signed, hence
+`-D unsigned`.
+
+</details>
+
+<details>
+<summary>Windows: the Visual C++ runtime</summary>
+
+Unpack `blairqt-<version>-windows-x64.zip` anywhere. Once
 per computer, run `vc_redist.x64.exe` from that folder: it installs the
 Microsoft Visual C++ runtime, which the zip does not contain, and without it
 `blairqt.exe` does not start. Then run `blairqt.exe`. The program itself
 installs nothing; settings and the library index live in your user profile.
 `README.txt` in the zip says which runtime version the build needs.
 
-macOS (Apple Silicon): open `blairqt-<version>-macos-arm64.dmg` and drag
+</details>
+
+<details>
+<summary>macOS: the first start is blocked</summary>
+
+Open `blairqt-<version>-macos-arm64.dmg` and drag
 `blairqt` to Applications. The app is not signed with an Apple Developer ID,
 so the first start is blocked: open System Settings → Privacy & Security and
 click "Open Anyway" next to `blairqt`.
+
+</details>
+
+<details>
+<summary>Python plugins: which Python is used</summary>
 
 Python plugins need Python 3: `python3` or `python` on PATH, or on Windows
 the `py` launcher from python.org. Set `BLAIRQT_PYTHON` to an interpreter's
 full path to use a different one.
 
-Arch Linux, from source. Build outside the source tree: makepkg keeps its
+</details>
+
+### From source
+
+<details>
+<summary>Any system: CMake</summary>
+
+Needs Qt 6 (Widgets, Network, Concurrent, Sql, Multimedia,
+MultimediaWidgets, LinguistTools), CMake 3.21+ and a C++20 compiler:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/blairqt
+```
+
+</details>
+
+<details>
+<summary>Arch Linux: PKGBUILD</summary>
+
+Build outside the source tree: makepkg keeps its
 sources in `./src`, the same name as this project's source folder, and
 `makepkg -c` would delete it.
 
@@ -100,7 +169,12 @@ cd ~/build/blairqt
 makepkg -si
 ```
 
-Gentoo — drop the ebuild into a local overlay:
+</details>
+
+<details>
+<summary>Gentoo: ebuild</summary>
+
+Drop the ebuild into a local overlay:
 
 ```bash
 mkdir -p /var/db/repos/local/media-gfx/blairqt
@@ -113,26 +187,19 @@ emerge -av media-gfx/blairqt
 an interpreter for script plugins; `USE=test` runs the suite during the
 merge.
 
-Flatpak, from source — needs `flatpak-builder` and the Flathub remote:
+</details>
+
+<details>
+<summary>Flatpak</summary>
+
+Needs `flatpak-builder` and the Flathub remote:
 
 ```bash
 flatpak-builder --user --install --force-clean --install-deps-from=flathub \
   flatpak_app packaging/flatpak/io.gitlab.re_v0.blairqt.yml
 ```
 
-Anything else — needs Qt 6 (Widgets, Network, Concurrent, Sql, Multimedia,
-MultimediaWidgets, LinguistTools), CMake 3.21+ and a C++20 compiler:
-
-```bash
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build
-./build/blairqt
-```
-
-On first start a welcome screen asks which sources to load. Nothing explicit
-is enabled unless you pick it. Type tags, hit Enter, drag the slider if the
-thumbnails are the wrong size. Right-click a post to download it or to
-blacklist a tag.
+</details>
 
 ## Sources
 
@@ -140,6 +207,8 @@ Eight generic parsers — Danbooru, Gelbooru/dapi, Moebooru, e621, Philomena,
 Szurubooru, Shimmie2, and Gelbooru 0.1 without an API (the booru.org boards,
 read from their HTML post list) — cover dozens of sites without a class per
 site.
+
+![Adding a booru by its address: the app finds out it runs Danbooru](docs/blairqt-add-source.gif)
 
 **Add custom booru** works out which one fits from any address of the site:
 its front page, a post or a search, with or without `https://`. It reads the
@@ -188,6 +257,8 @@ default, because each of them downloads its whole file: only posts in view
 play, six at most, none over 32 MB.
 
 ## Library
+
+![The library: filtering by tag, leaving a tag out, opening a folder](docs/blairqt-library.gif)
 
 Downloads are indexed in SQLite and written into real nested folders — the
 same folders Dolphin, Thunar, Explorer or Finder show. Move files between them
@@ -284,8 +355,8 @@ repository instead.
 
 Themes are JSON over `QPalette`; 20 curated ones ship with the app and the
 system default is one click away. Interface languages: Polish, English,
-German, Danish, Russian, Simplified Chinese, Japanese, following the system language when it is one of
-those. Window and dock layout survive a restart.
+German, Danish, Russian, Simplified Chinese and Japanese, following the
+system language when it is one of those. Window and dock layout survive a restart.
 
 ## Safety
 
@@ -305,8 +376,8 @@ ctest --test-dir build --output-on-failure
 They cover blacklist matching, tag input, response parsing for every engine,
 source detection (against a local server playing each engine), the library
 (whole-tag search, paging, moving files, upgrading an older database),
-downloads and their queue, importing local files, thumbnail loading, which file the viewer plays,
-animated thumbnails (against a local server), how search terms are encoded,
+downloads and their queue, importing local files, thumbnail loading, which
+file the viewer plays, animated thumbnails (against a local server), how search terms are encoded,
 cookies and redirects, themes, the source list, and the rule that a plugin
 never blocks the GUI thread. The Search and Library tabs are driven against a
 local server too: a site that fails, a page that fails, deleting the last
@@ -322,29 +393,40 @@ Linux, FreeBSD and OpenBSD:
 - Downloads, until you pick another folder: `blairqt` in your pictures folder
   (`XDG_PICTURES_DIR`, usually `~/Pictures`)
 
-Flatpak: the same, with `~/.config`, `~/.local/share` and `~/.cache`
+<details>
+<summary>Flatpak</summary>
+
+The same as above, with `~/.config`, `~/.local/share` and `~/.cache`
 replaced by `config`, `data` and `cache` in
 `~/.var/app/io.gitlab.re_v0.blairqt/`. Downloads go to the same pictures
 folder.
 
-Windows:
+</details>
+
+<details>
+<summary>Windows</summary>
 
 - Settings: registry, `HKEY_CURRENT_USER\Software\blairqt\blairqt`
 - Library DB, sources, theme: `%APPDATA%\blairqt\blairqt\`
 - Thumbnail cache: `%LOCALAPPDATA%\blairqt\blairqt\cache\blairqt\thumbnails\`
 - Downloads: `blairqt` in your Pictures folder
 
-macOS:
+</details>
+
+<details>
+<summary>macOS</summary>
 
 - Settings: `~/Library/Preferences/com.blairqt.blairqt.plist`
 - Library DB, sources, theme: `~/Library/Application Support/blairqt/blairqt/`
 - Thumbnail cache: `~/Library/Caches/blairqt/blairqt/blairqt/thumbnails/`
 - Downloads: `~/Pictures/blairqt/`
 
+</details>
+
 ## Contributing
 
 Issues and merge requests are welcome. Before sending a patch, run the tests —
-they take a quarter of a minute and need no network and no display:
+they take about a minute and need no network and no display:
 
 ```bash
 ctest --test-dir build --output-on-failure
