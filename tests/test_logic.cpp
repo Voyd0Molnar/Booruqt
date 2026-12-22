@@ -63,6 +63,7 @@
 #include <QImage>
 #include <QInputDialog>
 #include <QLineEdit>
+#include <QMainWindow>
 #include <QDialogButtonBox>
 #include <QMimeData>
 #include <QDropEvent>
@@ -3561,8 +3562,12 @@ void testTrashComesBack()
         DownloadManager::writeSidecar(DownloadManager::sidecarPathFor(path(i)), p.tags);
     }
     library.setPostTags(path(2), {QStringLiteral("mine")});
-    LibraryTab tab(&library, &manager);
-    tab.show();
+    // In a window as in the program: a tab never becomes the active window.
+    QMainWindow window;
+    auto *tabWidget = new LibraryTab(&library, &manager, &window);
+    LibraryTab &tab = *tabWidget;
+    window.setCentralWidget(tabWidget);
+    window.show();
     tab.start();
     auto *view = tab.findChild<QListView *>(QStringLiteral("libraryView"));
     const auto files = [&library](const QString &query = QString()) {
@@ -3598,17 +3603,36 @@ void testTrashComesBack()
     equal("found by its tags", files(QStringLiteral("mine")), QStringLiteral("r2"));
     equal("the sidecar is written again", sidecarOf(path(2)).join(QLatin1Char(' ')), QStringLiteral("mine"));
 
-    // --- Switching back to the window is enough.
+    // --- Switching back to the window is enough, with real windows.
+    QWidget fileManager;
+    fileManager.show();
+    fileManager.activateWindow();
+    check("the other window is in front", waitFor(3000, [&]() { return fileManager.isActiveWindow(); }));
     QFile::rename(inTrash(path(1)), path(1));
     QFile::rename(inTrash(path(3)), path(3));
-    QEvent activated(QEvent::ActivationChange);
-    tab.activateWindow();
-    waitFor(3000, [&tab]() { return tab.isActiveWindow(); });
     view->selectAll(); // being worked with, which puts off other refreshes
-    QCoreApplication::sendEvent(&tab, &activated);
+    window.activateWindow();
+    waitFor(3000, [&library]() { return library.count() == 3; });
     equal("in their old order", files(), QStringLiteral("r3 r2 r1"));
     waitFor(3000, [view]() { return view->model()->rowCount() == 3; });
     check("the grid follows", view->model()->rowCount() == 3, QString::number(view->model()->rowCount()));
+
+#ifndef Q_OS_WIN
+    // --- Both windows side by side: the folder is watched.
+    view->selectionModel()->clearSelection();
+    view->selectionModel()->select(view->model()->index(0, 0), QItemSelectionModel::Select);
+    {
+        ModalScript script({answerBox(QMessageBox::Yes)});
+        QMetaObject::invokeMethod(&tab, "deleteSelectedLibraryItems");
+    }
+    check("deleted once more", library.count() == 2 && QFile::exists(inTrash(path(3))));
+    fileManager.activateWindow();
+    waitFor(3000, [&]() { return fileManager.isActiveWindow(); });
+    spinFor(500);
+    QFile::rename(inTrash(path(3)), path(3));
+    check("back without switching windows", waitFor(5000, [view]() { return view->model()->rowCount() == 3; })
+              && fileManager.isActiveWindow(), QString::number(view->model()->rowCount()));
+#endif
 
     // --- Downloaded anew before the old one is looked for: the new entry stands.
     writeFile(path(4), pngOfSize(16, 16));

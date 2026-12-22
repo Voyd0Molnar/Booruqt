@@ -33,6 +33,7 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QFileSystemWatcher>
 #include <QFileSystemModel>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -243,6 +244,10 @@ LibraryTab::LibraryTab(LibraryDatabase *library, DownloadManager *downloadManage
 
 void LibraryTab::start()
 {
+    m_restoreTimer = new QTimer(this);
+    m_restoreTimer->setSingleShot(true);
+    m_restoreTimer->setInterval(300);
+    connect(m_restoreTimer, &QTimer::timeout, this, &LibraryTab::showWhatCameBack);
     takeBackFromTrash();
     populateLibraryFolders();
     searchLibrary();
@@ -299,19 +304,59 @@ bool LibraryTab::takeBackFromTrash()
         if (!tags.isEmpty() && !QFile::exists(sidecar) && FolderAccessGuard::isAllowed(sidecar))
             DownloadManager::writeSidecar(sidecar, tags);
     }
+    watchForRestoredFiles();
     return !files.isEmpty();
 }
 
-void LibraryTab::changeEvent(QEvent *event)
+void LibraryTab::showWhatCameBack()
 {
-    QWidget::changeEvent(event);
-    // Back from the file manager, perhaps, where the trash is.
-    if (event->type() != QEvent::ActivationChange || !isActiveWindow() || !isVisible() || !takeBackFromTrash())
+    if (!takeBackFromTrash())
         return;
     // At once, even if that scrolls to the top: the user has just restored
     // the file and looks for it.
-    populateLibraryFolders();
-    searchLibrary();
+    m_libraryChanged = true;
+    if (isVisible()) {
+        populateLibraryFolders();
+        searchLibrary();
+    }
+}
+
+void LibraryTab::watchForRestoredFiles()
+{
+    // Not on Windows, where a watched folder cannot be renamed or deleted;
+    // there the files are looked for when the window is active again.
+#ifndef Q_OS_WIN
+    if (!m_library)
+        return;
+    QSet<QString> folders;
+    for (const QString &path : m_library->trashedPaths())
+        folders.insert(QFileInfo(path).absolutePath());
+    if (folders.isEmpty() && !m_restoreWatcher)
+        return;
+    if (!m_restoreWatcher) {
+        m_restoreWatcher = new QFileSystemWatcher(this);
+        connect(m_restoreWatcher, &QFileSystemWatcher::directoryChanged, m_restoreTimer, qOverload<>(&QTimer::start));
+    }
+    QStringList drop;
+    for (const QString &watched : m_restoreWatcher->directories()) {
+        if (!folders.remove(watched))
+            drop.append(watched);
+    }
+    folders.removeIf([](const QString &folder) { return !QFileInfo::exists(folder); });
+    if (!drop.isEmpty())
+        m_restoreWatcher->removePaths(drop);
+    if (!folders.isEmpty())
+        m_restoreWatcher->addPaths(folders.values());
+#endif
+}
+
+bool LibraryTab::event(QEvent *event)
+{
+    // Back from the file manager, perhaps, where the trash is. Unlike
+    // ActivationChange this one reaches the widgets inside the window.
+    if (event->type() == QEvent::WindowActivate && m_restoreTimer)
+        m_restoreTimer->start();
+    return QWidget::event(event);
 }
 
 void LibraryTab::showEvent(QShowEvent *event)
@@ -1674,6 +1719,8 @@ void LibraryTab::deleteSelectedLibraryItems()
         if (gone.contains(m_libraryModel->postAt(row).localFilePath))
             rows.append(row);
     }
+
+    watchForRestoredFiles();
 
     m_libraryModel->removeRows(rows);
     // Pending thumbnails are keyed by row, and removeRows() just shifted the

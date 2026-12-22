@@ -21,6 +21,7 @@
 
 #include "Post.h"
 
+class QFileSystemWatcher;
 class QComboBox;
 class QPushButton;
 class QListView;
@@ -107,7 +108,7 @@ protected:
     // Lets Enter start a search instead of being eaten by the suggestion list.
     bool eventFilter(QObject *watched, QEvent *event) override;
     void showEvent(QShowEvent *event) override;
-    void changeEvent(QEvent *event) override;
+    bool event(QEvent *event) override;
 
 private slots:
     void loadMoreLibrary();
@@ -210,5 +211,11 @@ private:
     // Takes files that came back from the trash into the library again.
     // True if there were any.
     bool takeBackFromTrash();
+    // The same, and shows them if the tab is open.
+    void showWhatCameBack();
+    // Watches the folders that files went to the trash from.
+    void watchForRestoredFiles();
+    QFileSystemWatcher *m_restoreWatcher = nullptr;
+    QTimer *m_restoreTimer = nullptr;
     QTimer *m_libraryRefreshTimer = nullptr;
 };

@@ -87,6 +87,8 @@ public:
     // Brings back the entries whose files are in their old place again, as
     // they were. Returns those files.
     QStringList restoreTrashed();
+    // Where the files kept aside were.
+    QStringList trashedPaths() const;
     static constexpr int kTrashDays = 60;
 
     // Leaves tags/rating/etc. untouched; only the path changes.

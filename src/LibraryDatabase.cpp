@@ -684,22 +684,26 @@ void LibraryDatabase::trashPost(const QString &filePath)
     deletePost(filePath, true);
 }
 
-QStringList LibraryDatabase::restoreTrashed()
+QStringList LibraryDatabase::trashedPaths() const
 {
-    QStringList back;
+    QStringList paths;
     if (!m_db.isOpen())
-        return back;
-
+        return paths;
     QSqlQuery q(m_db);
     q.exec(QStringLiteral("SELECT file_path FROM trashed_posts"));
-    while (q.next()) {
-        if (QFileInfo::exists(q.value(0).toString()))
-            back.append(q.value(0).toString());
-    }
-    q.finish();
+    while (q.next())
+        paths.append(q.value(0).toString());
+    return paths;
+}
+
+QStringList LibraryDatabase::restoreTrashed()
+{
+    QStringList back = trashedPaths();
+    back.removeIf([](const QString &path) { return !QFileInfo::exists(path); });
     if (back.isEmpty() || !m_db.transaction())
         return {};
 
+    QSqlQuery q(m_db);
     QStringList restored;
     for (const QString &filePath : std::as_const(back)) {
         // Downloaded or imported anew meanwhile: that entry stands.
